@@ -410,6 +410,9 @@ def dashboard():
         chart.append({"label": d.strftime("%d.%m"), "inbound": sums.get((d.isoformat(), "in"), 0),
                       "outbound": sums.get((d.isoformat(), "out"), 0)})
     peak = max([1] + [c["inbound"] for c in chart] + [c["outbound"] for c in chart])
+    step = next(x for x in (5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 2500, 5000, 10 ** 9) if x * 4 >= peak)
+    peak = step * 4  # «красивый» верх шкалы: 4 деления сетки
+    totals = {"in": sum(c["inbound"] for c in chart), "out": sum(c["outbound"] for c in chart)}
     by_category = query("""
         SELECT c.name, COALESCE(SUM(i.qty), 0) AS qty FROM categories c
         LEFT JOIN products p ON p.category_id = c.id LEFT JOIN inventory i ON i.product_id = p.id
@@ -428,7 +431,7 @@ def dashboard():
     staff_rows = query("""
         SELECT d.name, COUNT(e.id) AS qty FROM departments d
         LEFT JOIN employees e ON e.department_id = d.id GROUP BY d.id ORDER BY d.id""")
-    return render("dashboard", chart=chart, peak=peak, days=days, by_category=bars(by_category),
+    return render("dashboard", chart=chart, peak=peak, step=step, totals=totals, days=days, by_category=bars(by_category),
                   shipped=donut(shipped), top=bars(top), places=bars(places), staff=donut(staff_rows))
 
 

@@ -82,25 +82,6 @@
 {% block content %}
 {% if page == 'dashboard' %}
   <div class="charts">
-    <div class="card wide">
-      <div class="card-head">
-        <h2>Приёмка и отгрузка за {{ days }} дней, шт.</h2>
-        <div class="legend"><i class="in"></i>Приёмка<i class="out"></i>Отгрузка</div>
-      </div>
-      <svg class="chart" viewBox="0 0 {{ days * 70 }} 240" role="img" aria-label="Приёмка и отгрузка по дням">
-        {% for c in chart %}
-          {% set x = loop.index0 * 70 %}
-          {% for key, cls, dx in [('inbound', 'in', 14), ('outbound', 'out', 36)] %}
-            {% set h = (c[key] / peak * 175)|round|int %}
-            <rect class="{{ cls }}" x="{{ x + dx }}" y="{{ 200 - h }}" width="20" height="{{ h }}" rx="3"><title>{{ OP_TYPES[cls] }} {{ c.label }}: {{ c[key] }} шт.</title></rect>
-            {% if c[key] %}<text class="val" x="{{ x + dx + 10 }}" y="{{ 194 - h }}">{{ c[key] }}</text>{% endif %}
-          {% endfor %}
-          <text x="{{ x + 35 }}" y="224">{{ c.label }}</text>
-        {% endfor %}
-        <line x1="0" y1="200.5" x2="{{ days * 70 }}" y2="200.5"/>
-      </svg>
-    </div>
-
     <div class="card">
       <div class="card-head"><h2>В наличии по категориям, шт.</h2></div>
       {{ hbars(by_category) }}
@@ -124,6 +105,45 @@
     <div class="card">
       <div class="card-head"><h2>Сотрудники по отделам</h2></div>
       {{ ring(staff, 'чел.') }}
+    </div>
+
+    <div class="card wide flow">
+      <div class="card-head">
+        <div>
+          <h2>Приёмка и отгрузка за {{ days }} дней</h2>
+          <small class="muted">Сколько штук принято и отгружено по дням</small>
+        </div>
+        <div class="chips">
+          <span class="chip in"><i></i>Принято <b>{{ totals.in }}</b> шт.</span>
+          <span class="chip out"><i></i>Отгружено <b>{{ totals.out }}</b> шт.</span>
+          {% set bal = totals.in - totals.out %}
+          <span class="chip bal">Баланс <b>{{ '+' if bal > 0 }}{{ bal }}</b> шт.</span>
+        </div>
+      </div>
+      {% set W = days * 88 + 50 %}
+      <svg class="chart flowchart" viewBox="0 0 {{ W }} 262" role="img" aria-label="Приёмка и отгрузка по дням">
+        <defs>
+          <linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#16A34A"/></linearGradient>
+          <linearGradient id="g-out" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient>
+        </defs>
+        {% for k in range(5) %}
+          {% set y = 226 - k * 52.5 %}
+          <line class="{{ 'base' if k == 0 else 'grid' }}" x1="50" y1="{{ y }}" x2="{{ W }}" y2="{{ y }}"/>
+          <text class="axis" x="40" y="{{ y + 4 }}">{{ k * step }}</text>
+        {% endfor %}
+        {% for c in chart %}
+          {% set x = 50 + loop.index0 * 88 %}
+          <g class="day">
+            <rect class="col" x="{{ x + 4 }}" y="10" width="80" height="246" rx="8"/>
+            {% for key, cls, dx in [('inbound', 'in', 14), ('outbound', 'out', 46)] %}
+              {% set h = (c[key] / peak * 210)|round|int %}
+              {% if h %}<rect class="bar {{ cls }}" x="{{ x + dx }}" y="{{ 226 - h }}" width="28" height="{{ h }}" rx="6"><title>{{ OP_TYPES[cls] }} {{ c.label }}: {{ c[key] }} шт.</title></rect>
+              <text class="val" x="{{ x + dx + 14 }}" y="{{ 219 - h }}">{{ c[key] }}</text>{% endif %}
+            {% endfor %}
+            <text class="day-label {{ 'today' if loop.last }}" x="{{ x + 44 }}" y="248">{{ 'Сегодня' if loop.last else c.label }}</text>
+          </g>
+        {% endfor %}
+      </svg>
     </div>
   </div>
 

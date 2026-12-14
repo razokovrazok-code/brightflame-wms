@@ -47,7 +47,9 @@ ok(r.status_code == 200 and r.text.count('class="card') >= 6, "dashboard renders
 for title in ["Приёмка и отгрузка за 10 дней", "В наличии по категориям", "Отгрузки по категориям",
               "Топ-5 товаров по отгрузкам", "Заполненность мест хранения", "Сотрудники по отделам"]:
     ok(title in r.text, f"dashboard chart: {title}")
-ok(r.text.count('class="in" x=') == 10 and r.text.count('class="hbar"') == 7 + 5 + 8, "dashboard bars drawn")
+ok(r.text.index("Сотрудники по отделам") < r.text.index("Приёмка и отгрузка за 10 дней"), "flow chart is at the bottom")
+ok(r.text.count('<g class="day">') == 10 and "Сегодня" in r.text and "Принято <b>" in r.text, "flow chart has days and totals")
+ok( r.text.count('class="hbar"') == 7 + 5 + 8, "dashboard bars drawn")
 ok(r.text.count('class="seg c') >= 6 and "Последние операции" not in r.text and "Наименований товаров" not in r.text,
    "dashboard has only charts (no cards/tables)")
 nav = r.text
