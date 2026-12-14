@@ -79,6 +79,8 @@
 </div>
 {% endmacro %}
 
+{% block flash %}{% if not modal %}{{ super() }}{% endif %}{% endblock %}
+
 {% block content %}
 {% if page == 'dashboard' %}
   <div class="charts">
@@ -148,35 +150,35 @@
   </div>
 
 {% elif page == 'catalog' %}
-  <div class="cats">
-    {% for c in cats %}
-    <a class="card cat {{ 'on' if current and current.id == c.id }}" href="{{ url_for('catalog', cat=c.id) }}">
-      <span class="kpi-icon"><svg class="i"><use href="#i-{{ c.icon }}"/></svg></span>
-      <span><b>{{ c.name }}</b><small>{{ c.items }} товаров · {{ c.stock }} шт.</small></span>
-    </a>
-    {% endfor %}
-  </div>
-  <div class="split">
+  {% set back = url_for('catalog', cat=current.id if current else None, q=q or None) %}
+  <div class="card-head">
     <div>
-      {{ search('Поиск по названию или SKU' + (' в категории «' ~ current.name ~ '»' if current else ' во всём каталоге'), {'cat': current.id} if current else {}) }}
-      {% if current or q %}
-        <div class="card-head"><h2>{{ current.name if current else 'Результаты поиска' }}</h2>{% if current %}<a href="{{ url_for('catalog') }}">Все категории</a>{% endif %}</div>
-        <div class="card flush"><table>
-          <thead><tr><th>SKU</th><th>Название</th>{% if not current %}<th>Категория</th>{% endif %}<th class="r">В наличии, шт.</th><th></th></tr></thead>
-          <tbody>
-          {% for r in rows %}
-            <tr><td class="num">{{ r.sku }}</td><td>{{ r.name }}</td>{% if not current %}<td class="muted">{{ r.category }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('catalog', cat=r.category_id, edit=r.id) }}">Изменить</a></td></tr>
-          {% else %}
-            <tr><td colspan="5" class="empty">Товары не найдены</td></tr>
-          {% endfor %}
-          </tbody>
-        </table></div>
-      {% else %}
-        <div class="card empty">Выберите категорию, чтобы увидеть её товары</div>
-      {% endif %}
+      <h2 class="big">{{ current.name if current else 'Результаты поиска' }}</h2>
+      {% if current %}<small class="muted">{{ current.items }} товаров · {{ current.stock }} шт. в наличии</small>{% endif %}
     </div>
-    <form class="card form" method="post">
-      <h2>{{ 'Редактирование товара' if edit and edit.id else 'Новый товар' }}</h2>
+    <a class="btn" href="{{ url_for('catalog', cat=current.id if current else None, new=1) }}"><svg class="i"><use href="#i-plus"/></svg>Новый товар</a>
+  </div>
+  {{ search('Поиск по названию или SKU' + (' в категории «' ~ current.name ~ '»' if current else ' во всём каталоге'), {'cat': current.id} if current else {}) }}
+  <div class="card flush"><table>
+    <thead><tr><th>SKU</th><th>Название</th>{% if not current %}<th>Категория</th>{% endif %}<th class="r">В наличии, шт.</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr class="{{ 'sel' if edit and edit.id == r.id }}"><td class="num">{{ r.sku }}</td><td>{{ r.name }}</td>{% if not current %}<td class="muted">{{ r.category }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('catalog', cat=current.id if current else None, q=q or None, edit=r.id) }}">Изменить</a></td></tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">Товары не найдены</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+
+  {% if modal %}
+  <div class="modal-wrap" data-close="{{ back }}">
+    <a class="modal-bg" href="{{ back }}" aria-label="Закрыть окно"></a>
+    <form class="card form modal" method="post" action="{{ url_for('catalog', cat=current.id if current else None) }}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <h2 id="modal-title">{{ 'Редактирование товара' if edit and edit.id else 'Новый товар' }}</h2>
+        <a class="btn ghost sm" href="{{ back }}" aria-label="Закрыть"><svg class="i"><use href="#i-close"/></svg></a>
+      </div>
+      {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="id" value="{{ edit.id if edit else '' }}">
       <label>Категория
@@ -186,14 +188,16 @@
           {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if sel|string == c.id|string }}>{{ c.name }}</option>{% endfor %}
         </select>
       </label>
-      <label>SKU<input name="sku" required maxlength="32" placeholder="FD-106" value="{{ edit.sku if edit else '' }}"></label>
+      <label>SKU<input name="sku" required maxlength="32" placeholder="FD-106" value="{{ edit.sku if edit else '' }}" autofocus></label>
       <label>Название<input name="name" required minlength="2" maxlength="120" value="{{ edit.name if edit else '' }}"></label>
+      {% if edit and edit.id %}<p class="hint">Количество меняется через «Приёмка и отгрузка», чтобы каждое изменение попало в историю.</p>{% endif %}
       <div class="actions">
         <button class="btn">Сохранить</button>
-        {% if edit and edit.id %}<a class="btn ghost" href="{{ url_for('catalog', cat=current.id if current else None) }}">Отмена</a>{% endif %}
+        <a class="btn ghost" href="{{ back }}">Отмена</a>
       </div>
     </form>
   </div>
+  {% endif %}
 
 {% elif page == 'locations' %}
   <div class="split">

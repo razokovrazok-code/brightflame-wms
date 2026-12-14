@@ -468,6 +468,8 @@ def catalog():
         LEFT JOIN products p ON p.category_id = c.id
         LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM inventory GROUP BY product_id) s ON s.product_id = p.id
         GROUP BY c.id ORDER BY c.id""")
+    if not cat and not search and cats:
+        cat = cats[0]["id"]  # по умолчанию открыта первая категория
     current = next((c for c in cats if c["id"] == cat), None)
     rows = []
     if current or search:
@@ -478,7 +480,8 @@ def catalog():
             LEFT JOIN inventory i ON i.product_id = p.id
             WHERE (? IS NULL OR p.category_id = ?) AND (p.name LIKE ? OR p.sku LIKE ?)
             GROUP BY p.id ORDER BY p.name""", (cat_id, cat_id, f"%{search}%", f"%{search}%"))
-    return render("catalog", cats=cats, current=current, rows=rows, edit=edit, q=search)
+    modal = bool(edit or request.args.get("new"))  # форма товара открывается окном по центру
+    return render("catalog", cats=cats, current=current, rows=rows, edit=edit, q=search, modal=modal)
 
 
 @app.route("/locations", methods=["GET", "POST"])

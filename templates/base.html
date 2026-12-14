@@ -29,6 +29,8 @@
   <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15zM5 19l8-8"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-6h4v6"/></symbol>
   <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
 </svg>
 {% block body %}
@@ -36,9 +38,17 @@
   <aside class="side" id="side">
     <a class="brand" href="{{ url_for('dashboard') }}"><svg class="i"><use href="#i-flame"/></svg>BrightFlame <small>WMS</small></a>
     <nav>
+      {% if page == 'catalog' and cats %}
+      <a class="back" href="{{ url_for('dashboard') }}"><svg class="i"><use href="#i-back"/></svg>Главное меню</a>
+      <div class="nav-title">Каталог товаров</div>
+      {% for c in cats %}
+      <a href="{{ url_for('catalog', cat=c.id) }}" class="{{ 'on' if current and current.id == c.id }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg><span>{{ c.name }}</span><small>{{ c.items }}</small></a>
+      {% endfor %}
+      {% else %}
       {% for key, label, icon in NAV %}
       <a href="{{ url_for(key) }}" class="{{ 'on' if page == key }}"><svg class="i"><use href="#i-{{ icon }}"/></svg>{{ label }}</a>
       {% endfor %}
+      {% endif %}
     </nav>
   </aside>
   <main class="main">

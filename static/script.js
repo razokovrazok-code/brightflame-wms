@@ -6,6 +6,14 @@ document.addEventListener('click', (e) => {
   else if (side && !e.target.closest('#side')) side.classList.remove('open');
 });
 
+// Окно по центру: закрытие по Esc
+const modal = document.querySelector('.modal-wrap');
+if (modal) {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') window.location.href = modal.dataset.close;
+  });
+}
+
 // Форма приёмки и отгрузки
 const form = document.querySelector('form[data-op]');
 if (form) {

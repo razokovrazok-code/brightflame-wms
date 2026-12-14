@@ -64,7 +64,16 @@ for p in ["/products", "/inbound", "/outbound", "/transfer"]:
     ok(c.get(p).status_code == 404, f"old page {p} removed")
 cat = c.get("/catalog?cat=2").text
 ok("Ноутбук" in cat and "Рис" not in cat and cat.count('class="num">EL-') == 5, "category shows its 5 products")
-ok("Выберите категорию" in c.get("/catalog").text, "catalog asks to pick category")
+home = c.get("/catalog").text
+ok("Рис басмати" in home and "Ноутбук" not in home, "catalog opens first category by default")
+side = home.split("</nav>")[0]
+ok(all(n in side for n in ["Главное меню", "Еда", "Электроника", "Садовые принадлежности", "Товары для дома"])
+   and "Места хранения" not in side, "catalog sidebar shows categories instead of sections")
+ok("Места хранения" in c.get("/inventory").text.split("</nav>")[0], "other pages keep normal sidebar")
+ok('class="modal-wrap"' not in home, "no modal by default")
+m = c.get("/catalog?cat=1&edit=2").text
+ok('class="modal-wrap"' in m and "Редактирование товара" in m and 'value="FD-102"' in m, "edit opens centered modal")
+ok('class="modal-wrap"' in c.get("/catalog?cat=1&new=1").text, "new product opens modal")
 ok("Рис басмати" in c.get("/catalog?q=FD-101").text, "catalog search")
 
 def stock(pid, lid):
@@ -102,6 +111,8 @@ ok("Товар сохранён" in r.text and "TS-2000" in r.text and "Одеж
 r = post("/catalog", sku="TS-2000", name="Дубль", category=3)
 ok("уже существует" in r.text, "duplicate sku rejected")
 r = post("/catalog", sku="TS-2001", name="Без категории", category=99)
+ok('class="modal-wrap"' in r.text and r.text.index("Выберите категорию") > r.text.index('class="modal-wrap"'),
+   "validation error shown inside the modal")
 ok("Выберите категорию" in r.text, "bad category rejected")
 with A.app_context():
     new_id = wms.query("select id from products where sku='TS-2000'", one=True)["id"]
