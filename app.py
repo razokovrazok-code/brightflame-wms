@@ -1,5 +1,6 @@
 """BrightFlame WMS Lite — лёгкая система управления складом (Flask + SQLite)."""
 import os
+import random
 import re
 import secrets
 import sqlite3
@@ -38,16 +39,13 @@ app.config.update(
 
 OP_TYPES = {"in": "Приёмка", "out": "Отгрузка", "move": "Перемещение"}
 OP_DONE = {"in": "Приёмка проведена", "out": "Отгрузка проведена", "move": "Перемещение проведено"}
-OP_PAGES = {"inbound": "in", "outbound": "out", "transfer": "move"}
 NAV = [
     ("dashboard", "Дашборд", "grid"),
-    ("products", "Товары", "box"),
-    ("inbound", "Приёмка", "in"),
-    ("outbound", "Отгрузка", "out"),
-    ("transfer", "Перемещение", "move"),
-    ("inventory", "Остатки", "layers"),
-    ("locations", "Ячейки", "pin"),
-    ("history", "История", "clock"),
+    ("catalog", "Каталог", "box"),
+    ("operation", "Приёмка и отгрузка", "move"),
+    ("inventory", "В наличии", "layers"),
+    ("locations", "Места хранения", "pin"),
+    ("history", "История перемещений", "clock"),
 ]
 TITLES = {key: label for key, label, _ in NAV}
 
@@ -58,10 +56,16 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+CREATE TABLE IF NOT EXISTS categories (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    icon TEXT NOT NULL DEFAULT 'box'
+);
 CREATE TABLE IF NOT EXISTS products (
-    id         INTEGER PRIMARY KEY,
-    sku        TEXT NOT NULL UNIQUE,
-    name       TEXT NOT NULL,
+    id          INTEGER PRIMARY KEY,
+    sku         TEXT NOT NULL UNIQUE,
+    name        TEXT NOT NULL,
+    category_id INTEGER NOT NULL REFERENCES categories(id),
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE TABLE IF NOT EXISTS locations (
@@ -88,19 +92,31 @@ CREATE TABLE IF NOT EXISTS operations (
     CHECK (from_location_id IS NOT to_location_id)
 );
 CREATE INDEX IF NOT EXISTS idx_operations_created ON operations(created_at);
+CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 """
 
-DEMO_PRODUCTS = [
-    ("BF-1001", "Ноутбук Lenovo IdeaPad 3"), ("BF-1002", "Монитор Samsung 24\""),
-    ("BF-1003", "Клавиатура Logitech K120"), ("BF-1004", "Мышь Logitech M185"),
-    ("BF-1005", "Кабель HDMI 2 м"), ("BF-1006", "Роутер TP-Link Archer C6"),
-    ("BF-1007", "Наушники JBL Tune 510"), ("BF-1008", "Флешка Kingston 64 ГБ"),
-    ("BF-1009", "Сетевой фильтр 5 розеток"), ("BF-1010", "Веб-камера Logitech C270"),
+# Каталог: 7 категорий по 5 демо-товаров (название, SKU-префикс, иконка, товары)
+DEMO_CATALOG = [
+    ("Еда", "FD", "food", ["Рис басмати 5 кг", "Масло подсолнечное 1 л", "Макароны спагетти 500 г",
+                           "Чай зелёный, 100 пакетиков", "Мёд натуральный 500 г"]),
+    ("Электроника", "EL", "chip", ["Ноутбук Lenovo IdeaPad 3", "Монитор Samsung 24\"", "Наушники JBL Tune 510",
+                                   "Роутер TP-Link Archer C6", "Флешка Kingston 64 ГБ"]),
+    ("Одежда", "CL", "shirt", ["Футболка хлопковая", "Джинсы мужские", "Куртка зимняя",
+                               "Кроссовки беговые", "Шапка вязаная"]),
+    ("Косметика", "CS", "drop", ["Крем для рук 75 мл", "Шампунь 400 мл", "Зубная паста 100 мл",
+                                 "Гель для душа 250 мл", "Солнцезащитный крем SPF 50"]),
+    ("Игрушки", "TY", "toy", ["Конструктор, 500 деталей", "Мягкий медведь 40 см", "Машинка на радиоуправлении",
+                              "Пазл, 1000 элементов", "Настольная игра для всей семьи"]),
+    ("Садовые принадлежности", "GD", "leaf", ["Лопата штыковая", "Шланг поливочный 20 м", "Секатор садовый",
+                                               "Семена томатов", "Лейка 10 л"]),
+    ("Товары для дома", "HM", "home", ["Набор кастрюль, 3 шт.", "Полотенце банное", "Лампа настольная LED",
+                                       "Комплект постельного белья", "Сковорода 28 см"]),
 ]
 DEMO_LOCATIONS = [
     ("A-01-01", "Стеллаж A, полка 1"), ("A-01-02", "Стеллаж A, полка 2"),
     ("A-02-01", "Стеллаж A, секция 2"), ("B-01-01", "Стеллаж B, полка 1"),
-    ("B-01-02", "Стеллаж B, полка 2"),
+    ("B-01-02", "Стеллаж B, полка 2"), ("C-01-01", "Стеллаж C, полка 1"),
+    ("C-01-02", "Стеллаж C, полка 2"), ("D-01-01", "Зона крупногабарита"),
 ]
 
 
@@ -128,23 +144,43 @@ def query(sql, args=(), one=False):
 
 def init_db():
     db = get_db()
+    cols = [r["name"] for r in db.execute("PRAGMA table_info(products)")]
+    if cols and "category_id" not in cols:
+        # Старая версия без каталога: в ней были только демо-данные — пересоздаём их.
+        # Пользователи сохраняются.
+        db.executescript("DROP TABLE operations; DROP TABLE inventory; DROP TABLE products; DROP TABLE locations;")
     db.executescript(SCHEMA)
     if not query("SELECT 1 FROM products LIMIT 1", one=True):
         seed_demo()
 
 
 def seed_demo():
-    """10 товаров, 5 ячеек и операции за последние 7 дней."""
+    """7 категорий по 5 товаров, 8 мест хранения и операции за последние 14 дней."""
     with get_db() as db:
-        db.executemany("INSERT INTO products (sku, name) VALUES (?, ?)", DEMO_PRODUCTS)
+        for cat_id, (name, prefix, icon, items) in enumerate(DEMO_CATALOG, start=1):
+            db.execute("INSERT INTO categories (id, name, icon) VALUES (?, ?, ?)", (cat_id, name, icon))
+            db.executemany("INSERT INTO products (sku, name, category_id) VALUES (?, ?, ?)",
+                           [(f"{prefix}-{100 + n}", item, cat_id) for n, item in enumerate(items, start=1)])
         db.executemany("INSERT INTO locations (code, note) VALUES (?, ?)", DEMO_LOCATIONS)
-    now = datetime.now().replace(minute=0, second=0, microsecond=0)
-    for i in range(10):
-        stock_op("in", i + 1, 40 + i * 5, dst=i % 5 + 1, at=now - timedelta(days=6 - i % 7, hours=i))
-    for i in range(0, 10, 2):
-        stock_op("out", i + 1, 5 + i, src=i % 5 + 1, at=now - timedelta(days=i // 2 % 4))
-    for i in (1, 4, 7):
-        stock_op("move", i + 1, 10, src=i % 5 + 1, dst=(i + 1) % 5 + 1, at=now - timedelta(days=1, hours=i))
+    rnd = random.Random(2026)  # одинаковые демо-данные при каждом запуске
+    now = datetime.now().replace(second=0, microsecond=0)
+    products = len(DEMO_CATALOG) * 5
+    places = {}
+    for pid in range(1, products + 1):  # первая поставка каждого товара 10–14 дней назад
+        places[pid] = rnd.randint(1, len(DEMO_LOCATIONS))
+        stock_op("in", pid, rnd.choice([20, 30, 40, 50, 60, 80, 100]), dst=places[pid],
+                 at=now - timedelta(days=rnd.randint(10, 14), hours=rnd.randint(0, 8), minutes=rnd.randint(0, 59)))
+    events = sorted(timedelta(days=rnd.randint(0, 9), hours=rnd.randint(0, 9), minutes=rnd.randint(0, 59))
+                    for _ in range(70))
+    for ago in reversed(events):  # дальше — ежедневные приёмки и отгрузки
+        pid = rnd.randint(1, products)
+        try:
+            if rnd.random() < 0.4:
+                stock_op("in", pid, rnd.choice([5, 10, 15, 20, 25]), dst=places[pid], at=now - ago)
+            else:
+                stock_op("out", pid, rnd.randint(1, 12), src=places[pid], at=now - ago)
+        except ValueError:
+            pass  # товара не хватило — такую отгрузку пропускаем
 
 
 # ---------- Единая складская операция ----------
@@ -161,11 +197,11 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
     if not qty or qty <= 0 or qty > MAX_QTY:
         raise ValueError("Количество должно быть целым числом больше нуля")
     if kind != "in" and not src:
-        raise ValueError("Выберите исходную ячейку")
+        raise ValueError("Выберите место хранения")
     if kind != "out" and not dst:
-        raise ValueError("Выберите ячейку")
+        raise ValueError("Выберите место хранения")
     if src and src == dst:
-        raise ValueError("Исходная и целевая ячейки не должны совпадать")
+        raise ValueError("Исходное и целевое место не должны совпадать")
     user_id = session.get("user_id") if has_request_context() else None
     db = get_db()
     try:
@@ -180,7 +216,7 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
                 if cur.rowcount == 0:
                     row = query("SELECT qty FROM inventory WHERE product_id = ? AND location_id = ?",
                                 (product_id, src), one=True)
-                    raise ValueError(f"Недостаточно товара в ячейке: доступно {row['qty'] if row else 0} шт.")
+                    raise ValueError(f"Недостаточно товара на месте хранения: доступно {row['qty'] if row else 0} шт.")
                 db.execute("DELETE FROM inventory WHERE qty = 0")
             if dst:
                 db.execute(
@@ -193,7 +229,7 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
                 (kind, product_id, qty, src, dst, user_id,
                  (at or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")))
     except sqlite3.IntegrityError:
-        raise ValueError("Неверный товар или ячейка") from None
+        raise ValueError("Неверный товар или место хранения") from None
 
 
 # ---------- Безопасность ----------
@@ -224,11 +260,7 @@ def inject():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
 
-    def link(key):
-        return url_for("operation", page=key) if key in OP_PAGES else url_for(key)
-
-    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES,
-            "NAV": NAV, "link": link}
+    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES, "NAV": NAV}
 
 
 def to_int(value):
@@ -243,9 +275,10 @@ def render(page, **ctx):
 
 
 OPS_SQL = """
-SELECT o.*, p.name AS product, p.sku, f.code AS src, t.code AS dst, u.username
+SELECT o.*, p.name AS product, p.sku, c.name AS category, f.code AS src, t.code AS dst, u.username
 FROM operations o
 JOIN products p ON p.id = o.product_id
+JOIN categories c ON c.id = p.category_id
 LEFT JOIN locations f ON f.id = o.from_location_id
 LEFT JOIN locations t ON t.id = o.to_location_id
 LEFT JOIN users u ON u.id = o.user_id
@@ -318,34 +351,50 @@ def dashboard():
     return render("dashboard", stats=stats, chart=chart, peak=peak, ops=operations(limit=8))
 
 
-@app.route("/products", methods=["GET", "POST"])
-def products():
+@app.route("/catalog", methods=["GET", "POST"])
+def catalog():
+    cat = to_int(request.args.get("cat"))
+    search = request.args.get("q", "").strip()
     edit = query("SELECT * FROM products WHERE id = ?", (to_int(request.args.get("edit")),), one=True)
     if request.method == "POST":
         pid = to_int(request.form.get("id"))
         sku = request.form.get("sku", "").strip().upper()
         name = " ".join(request.form.get("name", "").split())
+        category = to_int(request.form.get("category"))
         if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{1,31}", sku) or not 2 <= len(name) <= 120:
             flash("SKU: 2–32 символа (латиница, цифры, дефис). Название: 2–120 символов.", "error")
+        elif not query("SELECT 1 FROM categories WHERE id = ?", (category,), one=True):
+            flash("Выберите категорию", "error")
         else:
             try:
                 with get_db() as db:
                     if pid:
-                        db.execute("UPDATE products SET sku = ?, name = ? WHERE id = ?", (sku, name, pid))
+                        db.execute("UPDATE products SET sku = ?, name = ?, category_id = ? WHERE id = ?",
+                                   (sku, name, category, pid))
                     else:
-                        db.execute("INSERT INTO products (sku, name) VALUES (?, ?)", (sku, name))
+                        db.execute("INSERT INTO products (sku, name, category_id) VALUES (?, ?, ?)",
+                                   (sku, name, category))
                 flash("Товар сохранён", "ok")
-                return redirect(url_for("products"))
+                return redirect(url_for("catalog", cat=category))
             except sqlite3.IntegrityError:
                 flash(f"Товар с SKU {sku} уже существует", "error")
         edit = request.form
-    search = request.args.get("q", "").strip()
-    rows = query("""
-        SELECT p.*, COALESCE(SUM(i.qty), 0) AS stock FROM products p
-        LEFT JOIN inventory i ON i.product_id = p.id
-        WHERE p.name LIKE ? OR p.sku LIKE ? GROUP BY p.id ORDER BY p.name""",
-                 (f"%{search}%", f"%{search}%"))
-    return render("products", rows=rows, edit=edit)
+    cats = query("""
+        SELECT c.*, COUNT(p.id) AS items, COALESCE(SUM(s.qty), 0) AS stock FROM categories c
+        LEFT JOIN products p ON p.category_id = c.id
+        LEFT JOIN (SELECT product_id, SUM(qty) AS qty FROM inventory GROUP BY product_id) s ON s.product_id = p.id
+        GROUP BY c.id ORDER BY c.id""")
+    current = next((c for c in cats if c["id"] == cat), None)
+    rows = []
+    if current or search:
+        cat_id = current["id"] if current else None
+        rows = query("""
+            SELECT p.*, c.name AS category, COALESCE(SUM(i.qty), 0) AS stock FROM products p
+            JOIN categories c ON c.id = p.category_id
+            LEFT JOIN inventory i ON i.product_id = p.id
+            WHERE (? IS NULL OR p.category_id = ?) AND (p.name LIKE ? OR p.sku LIKE ?)
+            GROUP BY p.id ORDER BY p.name""", (cat_id, cat_id, f"%{search}%", f"%{search}%"))
+    return render("catalog", cats=cats, current=current, rows=rows, edit=edit, q=search)
 
 
 @app.route("/locations", methods=["GET", "POST"])
@@ -354,15 +403,15 @@ def locations():
         code = request.form.get("code", "").strip().upper()
         note = " ".join(request.form.get("note", "").split())[:80]
         if not re.fullmatch(r"[A-Z]-\d{2}-\d{2}", code):
-            flash("Код ячейки должен быть в формате A-01-01", "error")
+            flash("Код места должен быть в формате A-01-01", "error")
         else:
             try:
                 with get_db() as db:
                     db.execute("INSERT INTO locations (code, note) VALUES (?, ?)", (code, note))
-                flash(f"Ячейка {code} создана", "ok")
+                flash(f"Место {code} создано", "ok")
                 return redirect(url_for("locations"))
             except sqlite3.IntegrityError:
-                flash(f"Ячейка {code} уже существует", "error")
+                flash(f"Место {code} уже существует", "error")
     rows = query("""
         SELECT l.*, COUNT(i.id) AS items, COALESCE(SUM(i.qty), 0) AS stock FROM locations l
         LEFT JOIN inventory i ON i.location_id = l.id GROUP BY l.id ORDER BY l.code""")
@@ -378,21 +427,24 @@ def inventory():
     return render("inventory", rows=rows, loc=loc, locations=query("SELECT id, code FROM locations ORDER BY code"))
 
 
-@app.route("/<any(inbound, outbound, transfer):page>", methods=["GET", "POST"])
-def operation(page):
-    kind = OP_PAGES[page]
+@app.route("/operations", methods=["GET", "POST"])
+def operation():
+    """Приёмка и отгрузка на одной странице: ?type=in или ?type=out."""
+    kind = request.values.get("type")
+    kind = kind if kind in ("in", "out") else "in"
     if request.method == "POST":
         f = request.form
         try:
             stock_op(kind, to_int(f.get("product")), to_int(f.get("qty")),
                      src=to_int(f.get("src")), dst=to_int(f.get("dst")))
             flash(OP_DONE[kind], "ok")
-            return redirect(url_for("operation", page=page))
+            return redirect(url_for("operation", type=kind))
         except ValueError as e:
             flash(str(e), "error")
     stock = {f"{r['product_id']}:{r['location_id']}": r["qty"] for r in stock_rows()}
-    return render(page, kind=kind, form=request.form, stock=stock,
-                  products=query("SELECT id, sku, name FROM products ORDER BY name"),
+    return render("operation", kind=kind, form=request.form, stock=stock,
+                  products=query("SELECT p.id, p.sku, p.name, c.name AS category FROM products p "
+                                 "JOIN categories c ON c.id = p.category_id ORDER BY c.id, p.name"),
                   locations=query("SELECT id, code FROM locations ORDER BY code"),
                   ops=operations(kind, limit=10))
 

@@ -4,7 +4,7 @@
 Используют временную базу, рабочую database.db не трогают.
 Код возврата 0 — все проверки прошли, 1 — есть ошибки.
 """
-import os, re, sys, subprocess, tempfile
+import os, re, sqlite3, sys, subprocess, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 db_path = os.path.join(tempfile.mkdtemp(), "t.db")
@@ -20,10 +20,14 @@ ok = lambda c, m: print(("PASS " if c else "FAIL ") + m) or (c or fails.append(m
 fails = []
 with A.app_context():
     db = wms.get_db()
-    ok(db.execute("select count(*) from products").fetchone()[0] == 10, "10 demo products")
-    ok(db.execute("select count(*) from locations").fetchone()[0] == 5, "5 demo locations")
-    ok(db.execute("select count(*) from operations").fetchone()[0] == 18, "18 demo ops")
-    ok(db.execute("select min(qty) from inventory").fetchone()[0] > 0, "no zero/negative stock")
+    count = lambda sql: db.execute(sql).fetchone()[0]
+    ok(count("select count(*) from categories") == 7, "7 categories")
+    ok(count("select count(*) from products") == 35, "35 demo products")
+    ok(count("select max(n) from (select count(*) n from products group by category_id)") == 5, "5 products per category")
+    ok(count("select count(*) from locations") == 8, "8 storage places")
+    ok(count("select count(*) from operations") > 50, "demo operations generated")
+    ok(count("select count(*) from operations where created_at >= date('now', '-6 days')") > 10, "demo ops in last 7 days")
+    ok(count("select min(qty) from inventory") > 0, "no zero/negative stock")
     with db:
         db.execute("insert into users(username,password_hash) values(?,?)", ("admin", generate_password_hash("secret123")))
 
@@ -38,10 +42,20 @@ r = c.post("/login", data={"csrf": tok, "username": "admin", "password": "secret
 ok(r.status_code == 302, "login ok")
 r = c.get("/"); tok = re.search(r'name="csrf" value="(\w+)"', r.text).group(1)
 ok(r.status_code == 200 and "Наименований товаров" in r.text and "<rect" in r.text, "dashboard renders with chart")
-for p in ["/products", "/locations", "/inventory", "/history", "/inbound", "/outbound", "/transfer",
-          "/products?q=BF-1003", "/inventory?q=A-01&loc=1", "/history?type=out&q=Logitech", "/locations?view=1", "/products?edit=2"]:
+nav = r.text
+for label in ["Каталог", "Приёмка и отгрузка", "В наличии", "Места хранения", "История перемещений"]:
+    ok(label in nav, f"menu has {label}")
+ok(">Товары<" not in nav and ">Перемещение<" not in nav and ">Остатки<" not in nav, "old menu items removed")
+for p in ["/catalog", "/catalog?cat=2", "/catalog?q=FD-1", "/catalog?cat=1&q=Рис", "/catalog?cat=1&edit=2",
+          "/operations", "/operations?type=out", "/locations", "/locations?view=1", "/inventory",
+          "/inventory?q=A-01&loc=1", "/history", "/history?type=out&q=Рис"]:
     r = c.get(p); ok(r.status_code == 200, f"GET {p}")
-ok("Клавиатура" in c.get("/products?q=BF-1003").text and "Монитор" not in c.get("/products?q=BF-1003").text, "product search")
+for p in ["/products", "/inbound", "/outbound", "/transfer"]:
+    ok(c.get(p).status_code == 404, f"old page {p} removed")
+cat = c.get("/catalog?cat=2").text
+ok("Ноутбук" in cat and "Рис" not in cat and cat.count('class="num">EL-') == 5, "category shows its 5 products")
+ok("Выберите категорию" in c.get("/catalog").text, "catalog asks to pick category")
+ok("Рис басмати" in c.get("/catalog?q=FD-101").text, "catalog search")
 
 def stock(pid, lid):
     with A.app_context():
@@ -53,37 +67,44 @@ def post(url, **d):
     return c.post(url, data=d, follow_redirects=True)
 
 before = stock(1, 2)
-r = post("/inbound", product=1, dst=2, qty=7)
+r = post("/operations", type="in", product=1, dst=2, qty=7)
 ok("Приёмка проведена" in r.text and stock(1, 2) == before + 7, "inbound increases stock")
-r = post("/outbound", product=1, src=2, qty=3)
+r = post("/operations", type="out", product=1, src=2, qty=3)
 ok("Отгрузка проведена" in r.text and stock(1, 2) == before + 4, "outbound decreases stock")
-r = post("/outbound", product=1, src=2, qty=99999)
+r = post("/operations", type="out", product=1, src=2, qty=99999)
 ok("Недостаточно товара" in r.text and stock(1, 2) == before + 4, "outbound over stock blocked")
 for q in (0, -5, "abc", ""):
-    r = post("/inbound", product=1, dst=2, qty=q)
+    r = post("/operations", type="in", product=1, dst=2, qty=q)
     ok("больше нуля" in r.text, f"qty={q!r} rejected")
-r = post("/transfer", product=1, src=2, dst=2, qty=1)
-ok("не должны совпадать" in r.text, "transfer to same cell blocked")
-s3 = stock(1, 3)
-r = post("/transfer", product=1, src=2, dst=3, qty=4)
-ok("Перемещение проведено" in r.text and stock(1, 2) == before and stock(1, 3) == s3 + 4, "transfer moves stock")
-r = post("/inbound", product=1, dst=999, qty=1)
-ok("Неверный товар или ячейка" in r.text, "bad location rejected")
-r = post("/inbound", product=999, dst=1, qty=1)
+r = post("/operations", type="move", product=1, src=2, dst=3, qty=1)
+ok("Приёмка проведена" in r.text and stock(1, 2) == before + 4, "unknown type falls back to inbound, no transfer")
+with A.test_request_context():
+    try:
+        wms.stock_op("move", 1, 1, src=2, dst=2); ok(False, "same place blocked")
+    except ValueError as e:
+        ok("не должны совпадать" in str(e), "same place blocked")
+r = post("/operations", type="in", product=1, dst=999, qty=1)
+ok("Неверный товар или место хранения" in r.text, "bad location rejected")
+r = post("/operations", type="in", product=999, dst=1, qty=1)
 ok("Товар не найден" in r.text, "bad product rejected")
-r = post("/products", sku="bf-2000", name="Тестовый товар")
-ok("Товар сохранён" in r.text and "BF-2000" in r.text, "add product (sku uppercased)")
-r = post("/products", sku="BF-2000", name="Дубль")
+r = post("/catalog", sku="ts-2000", name="Тестовый товар", category=3)
+ok("Товар сохранён" in r.text and "TS-2000" in r.text and "Одежда" in r.text, "add product to category (sku uppercased)")
+r = post("/catalog", sku="TS-2000", name="Дубль", category=3)
 ok("уже существует" in r.text, "duplicate sku rejected")
-r = post("/products", id=11, sku="BF-2000", name="Тестовый товар 2")
-ok("Тестовый товар 2" in r.text, "edit product")
+r = post("/catalog", sku="TS-2001", name="Без категории", category=99)
+ok("Выберите категорию" in r.text, "bad category rejected")
+with A.app_context():
+    new_id = wms.query("select id from products where sku='TS-2000'", one=True)["id"]
+r = post("/catalog", id=new_id, sku="TS-2000", name="Тестовый товар 2", category=4)
+ok("Тестовый товар 2" in r.text and "Косметика" in r.text, "edit product and move to another category")
 r = post("/locations", code="c-09-09", note="Новая")
-ok("C-09-09 создана" in r.text, "add location")
-ok("уже существует" in post("/locations", code="C-09-09").text, "duplicate location rejected")
-ok("формате" in post("/locations", code="zzz").text, "bad location code rejected")
+ok("Место C-09-09 создано" in r.text, "add storage place")
+ok("уже существует" in post("/locations", code="C-09-09").text, "duplicate place rejected")
+ok("формате" in post("/locations", code="zzz").text, "bad place code rejected")
 h = c.get("/history").text
-ok(h.count("admin") >= 4, "history records user")
-ok("<script>" not in post("/products", sku="BF-3000", name="<script>x</script>").text, "html escaped")
+ok(h.count("admin") >= 3, "history records user")
+ok(">Перемещение<" not in c.get("/history").text.split("<tbody>")[0], "history filter has only in/out")
+ok("<script>" not in post("/catalog", sku="TS-3000", name="<script>x</script>", category=1).text, "html escaped")
 r = c.get("/")
 ok(r.headers.get("Content-Security-Policy", "").startswith("default-src"), "CSP header")
 c.post("/logout", data={"csrf": tok})
@@ -91,8 +112,28 @@ ok(c.get("/").status_code == 302, "logout works")
 
 # Persistence after restart: new process, same DB
 out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app, flask; "
-                      f"ctx=app.app.app_context(); ctx.push(); print(app.query('select qty from inventory where product_id=1 and location_id=3', one=True)['qty'], app.query('select count(*) c from products', one=True)['c'])"],
+                      f"ctx=app.app.app_context(); ctx.push(); print(app.query('select qty from inventory where product_id=1 and location_id=2', one=True)['qty'], app.query('select count(*) c from products', one=True)['c'])"],
                      capture_output=True, text=True, env=os.environ)
-ok(out.stdout.split() == [str(s3 + 4), "12"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
+ok(out.stdout.split() == [str(before + 4), "37"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
+
+# Upgrade of an old database (no catalog): demo data recreated, users kept
+old = os.path.join(tempfile.mkdtemp(), "old.db")
+con = sqlite3.connect(old)
+con.executescript("""
+CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at TEXT);
+CREATE TABLE products (id INTEGER PRIMARY KEY, sku TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at TEXT);
+CREATE TABLE locations (id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE inventory (id INTEGER PRIMARY KEY, product_id INTEGER, location_id INTEGER, qty INTEGER);
+CREATE TABLE operations (id INTEGER PRIMARY KEY, type TEXT, product_id INTEGER, qty INTEGER, from_location_id INTEGER, to_location_id INTEGER, user_id INTEGER, created_at TEXT);
+INSERT INTO users (username, password_hash) VALUES ('boss', 'x');
+INSERT INTO products (sku, name) VALUES ('BF-1001', 'Старый товар');
+""")
+con.commit(); con.close()
+env = dict(os.environ, WMS_DB=old)
+out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app; "
+                      f"ctx=app.app.app_context(); ctx.push(); q=lambda s: app.query(s, one=True)[0]; "
+                      f"print(q('select count(*) from categories'), q('select count(*) from products'), q('select username from users'))"],
+                     capture_output=True, text=True, env=env)
+ok(out.stdout.split() == ["7", "35", "boss"], f"old database upgraded, users kept ({out.stdout.strip()} {out.stderr[-200:]})")
 print("FAILED:" if fails else "ALL PASSED", fails)
 sys.exit(1 if fails else 0)

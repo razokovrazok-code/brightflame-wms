@@ -53,6 +53,21 @@ code { background: var(--soft); border-radius: 4px; padding: 0 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .form .actions { margin: 0; }
 
+/* Каталог: плитки категорий */
+.cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.cat { display: flex; align-items: center; gap: 16px; text-decoration: none; }
+.cat b { display: block; }
+.cat small { color: var(--muted); }
+.cat:hover { border-color: var(--accent); color: var(--ink); }
+.cat.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.cat.on .kpi-icon { background: var(--surface); }
+
+/* Переключатель «Приёмка / Отгрузка» */
+.seg { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.seg a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 6px; font-weight: 600; text-decoration: none; color: var(--muted); }
+.seg a:hover { background: var(--soft); color: var(--ink); }
+.seg a.on { background: var(--accent); color: var(--ink); }
+
 /* Таблицы */
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px 16px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
