@@ -15,6 +15,9 @@ if (modal) {
 }
 
 // Форма приёмки и отгрузки
+// Тексты на текущем языке (RU/UZ) приходят из шаблона
+const T = JSON.parse((document.getElementById('i18n') || {}).textContent || '{}');
+
 const form = document.querySelector('form[data-op]');
 if (form) {
   const text = (el) => (el && el.value ? el.options[el.selectedIndex].text : '');
@@ -30,12 +33,12 @@ if (form) {
     if (p && picked) {
       picked.classList.add('on');
       picked.querySelector('b').textContent = p.dataset.name;
-      picked.querySelector('small').textContent = 'Товар · ' + p.dataset.sku;
+      picked.querySelector('small').textContent = T.product + ' · ' + p.dataset.sku;
     }
     // Сколько товара в наличии на выбранном месте (сервер всё равно проверяет)
     if (src && hint && p && src.value) {
       const n = stock[p.value + ':' + src.value] || 0;
-      hint.textContent = 'В наличии на этом месте: ' + n + ' шт.';
+      hint.textContent = T.avail.replace('{n}', n);
       hint.classList.toggle('bad', n === 0);
       qty.max = n;
     }
@@ -56,8 +59,8 @@ if (form) {
   form.addEventListener('submit', (e) => {
     const p = chosen();
     const route = [text(src), text(form.elements.dst)].filter(Boolean).join(' → ');
-    const msg = form.dataset.op + ': ' + qty.value + ' шт.\n' +
-      (p ? p.dataset.name + ' · ' + p.dataset.sku : '') + '\n' + route + '\n\nПодтвердить операцию?';
+    const msg = form.dataset.op + ': ' + qty.value + ' ' + T.pcs + '\n' +
+      (p ? p.dataset.name + ' · ' + p.dataset.sku : '') + '\n' + route + '\n\n' + T.confirm;
     if (!confirm(msg)) e.preventDefault();
   });
 }

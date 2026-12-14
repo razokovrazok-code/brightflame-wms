@@ -12,6 +12,8 @@ from flask import (Flask, abort, flash, g, has_request_context, redirect,
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from i18n import lang, tr, tr_data
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("WMS_DB", os.path.join(BASE_DIR, "database.db"))
 MAX_QTY = 1_000_000
@@ -30,6 +32,7 @@ def load_secret_key():
 
 
 app = Flask(__name__)
+app.jinja_env.globals.update(_=tr, _d=tr_data)
 app.config.update(
     SECRET_KEY=load_secret_key(),
     SESSION_COOKIE_HTTPONLY=True,
@@ -50,6 +53,7 @@ NAV = [
     ("staff", "Сотрудники", "users"),
 ]
 SHIFTS = ("Дневная", "Ночная")
+THEMES = ("light", "dark")
 TITLES = {key: label for key, label, _ in NAV}
 
 SCHEMA = """
@@ -240,25 +244,25 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
     """Приёмка (in), отгрузка (out) или перемещение (move) в одной транзакции.
     При любой ошибке ничего не меняется и выбрасывается ValueError с понятным текстом."""
     if kind not in OP_TYPES:
-        raise ValueError("Неизвестный тип операции")
+        raise ValueError(tr("Неизвестный тип операции"))
     src = None if kind == "in" else src
     dst = None if kind == "out" else dst
     if not product_id:
-        raise ValueError("Выберите товар")
+        raise ValueError(tr("Выберите товар"))
     if not qty or qty <= 0 or qty > MAX_QTY:
-        raise ValueError("Количество должно быть целым числом больше нуля")
+        raise ValueError(tr("Количество должно быть целым числом больше нуля"))
     if kind != "in" and not src:
-        raise ValueError("Выберите место хранения")
+        raise ValueError(tr("Выберите место хранения"))
     if kind != "out" and not dst:
-        raise ValueError("Выберите место хранения")
+        raise ValueError(tr("Выберите место хранения"))
     if src and src == dst:
-        raise ValueError("Исходное и целевое место не должны совпадать")
+        raise ValueError(tr("Исходное и целевое место не должны совпадать"))
     user_id = session.get("user_id") if has_request_context() else None
     db = get_db()
     try:
         with db:  # транзакция: commit при успехе, rollback при ошибке
             if not query("SELECT 1 FROM products WHERE id = ?", (product_id,), one=True):
-                raise ValueError("Товар не найден")
+                raise ValueError(tr("Товар не найден"))
             if src:
                 cur = db.execute(
                     "UPDATE inventory SET qty = qty - ? "
@@ -267,7 +271,7 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
                 if cur.rowcount == 0:
                     row = query("SELECT qty FROM inventory WHERE product_id = ? AND location_id = ?",
                                 (product_id, src), one=True)
-                    raise ValueError(f"Недостаточно товара на месте хранения: доступно {row['qty'] if row else 0} шт.")
+                    raise ValueError(tr("Недостаточно товара на месте хранения: доступно {n} шт.", n=row["qty"] if row else 0))
                 db.execute("DELETE FROM inventory WHERE qty = 0")
             if dst:
                 db.execute(
@@ -280,7 +284,7 @@ def stock_op(kind, product_id, qty, src=None, dst=None, at=None):
                 (kind, product_id, qty, src, dst, user_id,
                  (at or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")))
     except sqlite3.IntegrityError:
-        raise ValueError("Неверный товар или место хранения") from None
+        raise ValueError(tr("Неверный товар или место хранения")) from None
 
 
 # ---------- Безопасность ----------
@@ -290,8 +294,8 @@ def guard():
     if request.method == "POST":
         token = session.get("csrf", "")
         if not token or not secrets.compare_digest(token, request.form.get("csrf", "")):
-            abort(400, "Неверный CSRF-токен. Обновите страницу и повторите.")
-    if request.endpoint not in ("login", "static") and "user_id" not in session:
+            abort(400, tr("Неверный CSRF-токен. Обновите страницу и повторите."))
+    if request.endpoint not in ("login", "static", "set_pref") and "user_id" not in session:
         return redirect(url_for("login"))
 
 
@@ -311,7 +315,22 @@ def inject():
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
 
-    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES, "NAV": NAV}
+    theme = request.cookies.get("theme")
+    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES, "NAV": NAV,
+            "lang": lang(), "theme": theme if theme in THEMES else "light"}
+
+
+@app.route("/pref/<key>/<value>")
+def set_pref(key, value):
+    """Язык (ru/uz) и тема (light/dark) запоминаются в cookie на год."""
+    nxt = request.args.get("next", "")
+    if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+        nxt = url_for("dashboard")
+    resp = redirect(nxt)
+    if (key == "lang" and value in ("ru", "uz")) or (key == "theme" and value in THEMES):
+        resp.set_cookie(key, value, max_age=365 * 24 * 3600, samesite="Lax", httponly=True,
+                        secure=request.is_secure)
+    return resp
 
 
 def to_int(value):
@@ -322,7 +341,7 @@ def to_int(value):
 
 
 def render(page, **ctx):
-    return render_template("index.html", page=page, title=TITLES[page], **ctx)
+    return render_template("index.html", page=page, title=tr(TITLES[page]), **ctx)
 
 
 OPS_SQL = """
@@ -366,9 +385,9 @@ def login():
             session.permanent = True
             session.update(user_id=user["id"], username=user["username"])
             return redirect(url_for("dashboard"))
-        flash("Неверный логин или пароль", "error")
+        flash(tr("Неверный логин или пароль"), "error")
     no_users = not query("SELECT 1 FROM users LIMIT 1", one=True)
-    return render_template("login.html", title="Вход", no_users=no_users)
+    return render_template("login.html", title=tr("Вход"), no_users=no_users)
 
 
 @app.route("/logout", methods=["POST"])
@@ -446,9 +465,9 @@ def catalog():
         name = " ".join(request.form.get("name", "").split())
         category = to_int(request.form.get("category"))
         if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]{1,31}", sku) or not 2 <= len(name) <= 120:
-            flash("SKU: 2–32 символа (латиница, цифры, дефис). Название: 2–120 символов.", "error")
+            flash(tr("SKU: 2–32 символа (латиница, цифры, дефис). Название: 2–120 символов."), "error")
         elif not query("SELECT 1 FROM categories WHERE id = ?", (category,), one=True):
-            flash("Выберите категорию", "error")
+            flash(tr("Выберите категорию"), "error")
         else:
             try:
                 with get_db() as db:
@@ -458,10 +477,10 @@ def catalog():
                     else:
                         db.execute("INSERT INTO products (sku, name, category_id) VALUES (?, ?, ?)",
                                    (sku, name, category))
-                flash("Товар сохранён", "ok")
+                flash(tr("Товар сохранён"), "ok")
                 return redirect(url_for("catalog", cat=category))
             except sqlite3.IntegrityError:
-                flash(f"Товар с SKU {sku} уже существует", "error")
+                flash(tr("Товар с SKU {sku} уже существует", sku=sku), "error")
         edit = request.form
     cats = query("""
         SELECT c.*, COUNT(p.id) AS items, COALESCE(SUM(s.qty), 0) AS stock FROM categories c
@@ -490,15 +509,15 @@ def locations():
         code = request.form.get("code", "").strip().upper()
         note = " ".join(request.form.get("note", "").split())[:80]
         if not re.fullmatch(r"[A-Z]-\d{2}-\d{2}", code):
-            flash("Код места должен быть в формате A-01-01", "error")
+            flash(tr("Код места должен быть в формате A-01-01"), "error")
         else:
             try:
                 with get_db() as db:
                     db.execute("INSERT INTO locations (code, note) VALUES (?, ?)", (code, note))
-                flash(f"Место {code} создано", "ok")
+                flash(tr("Место {code} создано", code=code), "ok")
                 return redirect(url_for("locations"))
             except sqlite3.IntegrityError:
-                flash(f"Место {code} уже существует", "error")
+                flash(tr("Место {code} уже существует", code=code), "error")
     rows = query("""
         SELECT l.*, COUNT(i.id) AS items, COALESCE(SUM(i.qty), 0) AS stock FROM locations l
         LEFT JOIN inventory i ON i.location_id = l.id GROUP BY l.id ORDER BY l.code""")
@@ -527,7 +546,7 @@ def operation():
         try:
             stock_op(kind, to_int(f.get("product")), to_int(f.get("qty")),
                      src=to_int(f.get("src")), dst=to_int(f.get("dst")))
-            flash(OP_DONE[kind], "ok")
+            flash(tr(OP_DONE[kind]), "ok")
             return redirect(url_for("operation", type=kind, cat=cat))
         except ValueError as e:
             flash(str(e), "error")
@@ -562,13 +581,13 @@ def staff():
         shift = f.get("shift")
         department = to_int(f.get("department"))
         if not 3 <= len(full_name) <= 80 or not 2 <= len(position) <= 60:
-            flash("ФИО: 3–80 символов. Должность: 2–60 символов.", "error")
+            flash(tr("ФИО: 3–80 символов. Должность: 2–60 символов."), "error")
         elif phone and not re.fullmatch(r"\+?[\d\s()-]{7,20}", phone):
-            flash("Телефон: только цифры, пробелы, скобки и дефис, например +998 90 123-45-67", "error")
+            flash(tr("Телефон: только цифры, пробелы, скобки и дефис, например +998 90 123-45-67"), "error")
         elif shift not in SHIFTS:
-            flash("Выберите смену", "error")
+            flash(tr("Выберите смену"), "error")
         elif not query("SELECT 1 FROM departments WHERE id = ?", (department,), one=True):
-            flash("Выберите отдел", "error")
+            flash(tr("Выберите отдел"), "error")
         else:
             with get_db() as db:
                 if eid:
@@ -577,7 +596,7 @@ def staff():
                 else:
                     db.execute("INSERT INTO employees (full_name, position, phone, shift, department_id) "
                                "VALUES (?, ?, ?, ?, ?)", (full_name, position, phone, shift, department))
-            flash("Сотрудник сохранён", "ok")
+            flash(tr("Сотрудник сохранён"), "ok")
             return redirect(url_for("staff", dep=department))
         edit = f
     deps = query("""

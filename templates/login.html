@@ -1,16 +1,18 @@
 {% extends "base.html" %}
 {% block body %}
+{% from "_prefs.html" import prefs with context %}
 <main class="login">
+  {{ prefs() }}
   <form class="card form" method="post">
     <div class="brand"><svg class="i"><use href="#i-flame"/></svg>BrightFlame <small>WMS</small></div>
-    <h1>Вход в систему склада</h1>
+    <h1>{{ _('Вход в систему склада') }}</h1>
     {{ self.flash() }}
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label>Логин<input name="username" autocomplete="username" required autofocus></label>
-    <label>Пароль<input type="password" name="password" autocomplete="current-password" required></label>
-    <button class="btn">Войти</button>
+    <label>{{ _('Логин') }}<input name="username" autocomplete="username" required autofocus></label>
+    <label>{{ _('Пароль') }}<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn">{{ _('Войти') }}</button>
     {% if no_users %}
-    <p class="hint">Пользователей ещё нет. Создайте первого в терминале:<br><code>flask --app app create-user admin</code></p>
+    <p class="hint">{{ _('Пользователей ещё нет. Создайте первого в терминале:') }}<br><code>flask --app app create-user admin</code></p>
     {% endif %}
   </form>
 </main>

@@ -5,27 +5,27 @@
   {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <input type="search" name="q" value="{{ request.args.q or '' }}" placeholder="{{ placeholder }}">
   {% if caller %}{{ caller() }}{% endif %}
-  <button class="btn ghost">Найти</button>
+  <button class="btn ghost">{{ _('Найти') }}</button>
 </form>
 {% endmacro %}
 
 {% macro optable(ops, empty='Операций пока нет') %}
 <div class="card flush"><table>
-  <thead><tr><th>Дата</th><th>Операция</th><th>Товар</th><th>Категория</th><th class="r">Кол-во</th><th>Откуда</th><th>Куда</th><th>Пользователь</th></tr></thead>
+  <thead><tr><th>{{ _('Дата') }}</th><th>{{ _('Операция') }}</th><th>{{ _('Товар') }}</th><th>{{ _('Категория') }}</th><th class="r">{{ _('Кол-во') }}</th><th>{{ _('Откуда') }}</th><th>{{ _('Куда') }}</th><th>{{ _('Пользователь') }}</th></tr></thead>
   <tbody>
   {% for o in ops %}
     <tr>
       <td class="muted">{{ o.created_at[:16] }}</td>
-      <td><span class="tag {{ o.type }}">{{ OP_TYPES[o.type] }}</span></td>
-      <td>{{ o.product }} <span class="muted">{{ o.sku }}</span></td>
-      <td class="muted">{{ o.category }}</td>
+      <td><span class="tag {{ o.type }}">{{ _(OP_TYPES[o.type]) }}</span></td>
+      <td>{{ _d(o.product) }} <span class="muted">{{ o.sku }}</span></td>
+      <td class="muted">{{ _d(o.category) }}</td>
       <td class="r num">{{ o.qty }}</td>
       <td>{{ o.src or '—' }}</td>
       <td>{{ o.dst or '—' }}</td>
-      <td>{{ o.username or 'система' }}</td>
+      <td>{{ o.username or _('система') }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="empty">{{ empty }}</td></tr>
+    <tr><td colspan="8" class="empty">{{ _(empty) }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -33,12 +33,12 @@
 
 {% macro stocktable(rows) %}
 <div class="card flush"><table>
-  <thead><tr><th>Товар</th><th>SKU</th><th>Место хранения</th><th class="r">В наличии, шт.</th></tr></thead>
+  <thead><tr><th>{{ _('Товар') }}</th><th>SKU</th><th>{{ _('Место хранения') }}</th><th class="r">{{ _('В наличии, шт.') }}</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><td>{{ r.name }}</td><td class="muted">{{ r.sku }}</td><td><a href="{{ url_for('locations', view=r.location_id) }}">{{ r.code }}</a></td><td class="r num">{{ r.qty }}</td></tr>
+    <tr><td>{{ _d(r.name) }}</td><td class="muted">{{ r.sku }}</td><td><a href="{{ url_for('locations', view=r.location_id) }}">{{ r.code }}</a></td><td class="r num">{{ r.qty }}</td></tr>
   {% else %}
-    <tr><td colspan="4" class="empty">Ничего нет в наличии</td></tr>
+    <tr><td colspan="4" class="empty">{{ _('Ничего нет в наличии') }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
@@ -47,7 +47,7 @@
 {% macro locselect(name, label) %}
 <label>{{ label }}
   <select name="{{ name }}" required>
-    <option value="">— выберите место —</option>
+    <option value="">{{ _('— выберите место —') }}</option>
     {% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if form[name] == l.id|string }}>{{ l.code }}</option>{% endfor %}
   </select>
 </label>
@@ -56,25 +56,25 @@
 {% macro hbars(items) %}
 <div class="hbars">
   {% for b in items %}
-  <div class="hbar"><span class="hbar-name" title="{{ b.name }}">{{ b.name }}</span><span class="hbar-track"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="in" width="{{ b.w }}" height="10" rx="1.5"/></svg></span><b class="num">{{ b.qty }}</b></div>
+  <div class="hbar"><span class="hbar-name" title="{{ _d(b.name) }}">{{ _d(b.name) }}</span><span class="hbar-track"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="in" width="{{ b.w }}" height="10" rx="1.5"/></svg></span><b class="num">{{ b.qty }}</b></div>
   {% else %}
-  <p class="empty">Нет данных</p>
+  <p class="empty">{{ _('Нет данных') }}</p>
   {% endfor %}
 </div>
 {% endmacro %}
 
 {% macro ring(d, unit) %}
 <div class="ring">
-  <svg viewBox="0 0 160 160" role="img" aria-label="Кольцевая диаграмма">
+  <svg viewBox="0 0 160 160" role="img" aria-label="{{ _('Кольцевая диаграмма') }}">
     <circle class="ring-bg" cx="80" cy="80" r="60"/>
     {% for s in d.parts if s.qty %}
-    <circle class="seg {{ s.cls }}" cx="80" cy="80" r="60" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 80 80)"><title>{{ s.name }}: {{ s.qty }} {{ unit }} ({{ s.pct }}%)</title></circle>
+    <circle class="seg {{ s.cls }}" cx="80" cy="80" r="60" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 80 80)"><title>{{ _d(s.name) }}: {{ s.qty }} {{ _(unit) }} ({{ s.pct }}%)</title></circle>
     {% endfor %}
     <text class="ring-total" x="80" y="80">{{ d.total }}</text>
-    <text class="ring-unit" x="80" y="100">{{ unit }}</text>
+    <text class="ring-unit" x="80" y="100">{{ _(unit) }}</text>
   </svg>
   <ul class="ring-legend">
-    {% for s in d.parts %}<li><i class="sw {{ s.cls }}"></i><span>{{ s.name }}</span><b class="num">{{ s.pct }}%</b></li>{% endfor %}
+    {% for s in d.parts %}<li><i class="sw {{ s.cls }}"></i><span>{{ _d(s.name) }}</span><b class="num">{{ s.pct }}%</b></li>{% endfor %}
   </ul>
 </div>
 {% endmacro %}
@@ -85,48 +85,49 @@
 {% if page == 'dashboard' %}
   <div class="charts">
     <div class="card">
-      <div class="card-head"><h2>В наличии по категориям, шт.</h2></div>
+      <div class="card-head"><h2>{{ _('В наличии по категориям, шт.') }}</h2></div>
       {{ hbars(by_category) }}
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>Отгрузки по категориям за {{ days }} дней</h2></div>
+      <div class="card-head"><h2>{{ _('Отгрузки по категориям за {n} дней', n=days) }}</h2></div>
       {{ ring(shipped, 'шт.') }}
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>Топ-5 товаров по отгрузкам, шт.</h2></div>
+      <div class="card-head"><h2>{{ _('Топ-5 товаров по отгрузкам, шт.') }}</h2></div>
       {{ hbars(top) }}
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>Заполненность мест хранения, шт.</h2></div>
+      <div class="card-head"><h2>{{ _('Заполненность мест хранения, шт.') }}</h2></div>
       {{ hbars(places) }}
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>Сотрудники по отделам</h2></div>
+      <div class="card-head"><h2>{{ _('Сотрудники по отделам') }}</h2></div>
       {{ ring(staff, 'чел.') }}
     </div>
 
     <div class="card wide flow">
       <div class="card-head">
         <div>
-          <h2>Приёмка и отгрузка за {{ days }} дней</h2>
-          <small class="muted">Сколько штук принято и отгружено по дням</small>
+          <h2>{{ _('Приёмка и отгрузка за {n} дней', n=days) }}</h2>
+          <small class="muted">{{ _('Сколько штук принято и отгружено по дням') }}</small>
         </div>
         <div class="chips">
-          <span class="chip in"><i></i>Принято <b>{{ totals.in }}</b> шт.</span>
-          <span class="chip out"><i></i>Отгружено <b>{{ totals.out }}</b> шт.</span>
+          <span class="chip in"><i></i>{{ _('Принято') }} <b>{{ totals.in }}</b> {{ _('шт.') }}</span>
+          <span class="chip out"><i></i>{{ _('Отгружено') }} <b>{{ totals.out }}</b> {{ _('шт.') }}</span>
           {% set bal = totals.in - totals.out %}
-          <span class="chip bal">Баланс <b>{{ '+' if bal > 0 }}{{ bal }}</b> шт.</span>
+          <span class="chip bal">{{ _('Баланс') }} <b>{{ '+' if bal > 0 }}{{ bal }}</b> {{ _('шт.') }}</span>
         </div>
       </div>
       {% set W = days * 88 + 50 %}
-      <svg class="chart flowchart" viewBox="0 0 {{ W }} 262" role="img" aria-label="Приёмка и отгрузка по дням">
+      <svg class="chart flowchart" viewBox="0 0 {{ W }} 262" role="img" aria-label="{{ _('Приёмка и отгрузка по дням') }}">
         <defs>
           <linearGradient id="g-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#16A34A"/></linearGradient>
           <linearGradient id="g-out" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient>
+          <linearGradient id="g-out-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CBD5E1"/><stop offset="1" stop-color="#64748B"/></linearGradient>
         </defs>
         {% for k in range(5) %}
           {% set y = 226 - k * 52.5 %}
@@ -139,10 +140,10 @@
             <rect class="col" x="{{ x + 4 }}" y="10" width="80" height="246" rx="8"/>
             {% for key, cls, dx in [('inbound', 'in', 14), ('outbound', 'out', 46)] %}
               {% set h = (c[key] / peak * 210)|round|int %}
-              {% if h %}<rect class="bar {{ cls }}" x="{{ x + dx }}" y="{{ 226 - h }}" width="28" height="{{ h }}" rx="6"><title>{{ OP_TYPES[cls] }} {{ c.label }}: {{ c[key] }} шт.</title></rect>
+              {% if h %}<rect class="bar {{ cls }}" x="{{ x + dx }}" y="{{ 226 - h }}" width="28" height="{{ h }}" rx="6"><title>{{ _(OP_TYPES[cls]) }} {{ c.label }}: {{ c[key] }} {{ _('шт.') }}</title></rect>
               <text class="val" x="{{ x + dx + 14 }}" y="{{ 219 - h }}">{{ c[key] }}</text>{% endif %}
             {% endfor %}
-            <text class="day-label {{ 'today' if loop.last }}" x="{{ x + 44 }}" y="248">{{ 'Сегодня' if loop.last else c.label }}</text>
+            <text class="day-label {{ 'today' if loop.last }}" x="{{ x + 44 }}" y="248">{{ _('Сегодня') if loop.last else c.label }}</text>
           </g>
         {% endfor %}
       </svg>
@@ -153,47 +154,47 @@
   {% set back = url_for('catalog', cat=current.id if current else None, q=q or None) %}
   <div class="card-head">
     <div>
-      <h2 class="big">{{ current.name if current else 'Результаты поиска' }}</h2>
-      {% if current %}<small class="muted">{{ current.items }} товаров · {{ current.stock }} шт. в наличии</small>{% endif %}
+      <h2 class="big">{{ _d(current.name) if current else _('Результаты поиска') }}</h2>
+      {% if current %}<small class="muted">{{ _('{items} товаров · {stock} шт. в наличии', items=current.items, stock=current.stock) }}</small>{% endif %}
     </div>
-    <a class="btn" href="{{ url_for('catalog', cat=current.id if current else None, new=1) }}"><svg class="i"><use href="#i-plus"/></svg>Новый товар</a>
+    <a class="btn" href="{{ url_for('catalog', cat=current.id if current else None, new=1) }}"><svg class="i"><use href="#i-plus"/></svg>{{ _('Новый товар') }}</a>
   </div>
-  {{ search('Поиск по названию или SKU' + (' в категории «' ~ current.name ~ '»' if current else ' во всём каталоге'), {'cat': current.id} if current else {}) }}
+  {{ search(_('Поиск по названию или SKU в категории «{name}»', name=_d(current.name)) if current else _('Поиск по названию или SKU во всём каталоге'), {'cat': current.id} if current else {}) }}
   <div class="card flush"><table>
-    <thead><tr><th>SKU</th><th>Название</th>{% if not current %}<th>Категория</th>{% endif %}<th class="r">В наличии, шт.</th><th></th></tr></thead>
+    <thead><tr><th>SKU</th><th>{{ _('Название') }}</th>{% if not current %}<th>{{ _('Категория') }}</th>{% endif %}<th class="r">{{ _('В наличии, шт.') }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
-      <tr class="{{ 'sel' if edit and edit.id == r.id }}"><td class="num">{{ r.sku }}</td><td>{{ r.name }}</td>{% if not current %}<td class="muted">{{ r.category }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('catalog', cat=current.id if current else None, q=q or None, edit=r.id) }}">Изменить</a></td></tr>
+      <tr class="{{ 'sel' if edit and edit.id == r.id }}"><td class="num">{{ r.sku }}</td><td>{{ _d(r.name) }}</td>{% if not current %}<td class="muted">{{ _d(r.category) }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('catalog', cat=current.id if current else None, q=q or None, edit=r.id) }}">{{ _('Изменить') }}</a></td></tr>
     {% else %}
-      <tr><td colspan="5" class="empty">Товары не найдены</td></tr>
+      <tr><td colspan="5" class="empty">{{ _('Товары не найдены') }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
 
   {% if modal %}
   <div class="modal-wrap" data-close="{{ back }}">
-    <a class="modal-bg" href="{{ back }}" aria-label="Закрыть окно"></a>
+    <a class="modal-bg" href="{{ back }}" aria-label="{{ _('Закрыть окно') }}"></a>
     <form class="card form modal" method="post" action="{{ url_for('catalog', cat=current.id if current else None) }}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-head">
-        <h2 id="modal-title">{{ 'Редактирование товара' if edit and edit.id else 'Новый товар' }}</h2>
-        <a class="btn ghost sm" href="{{ back }}" aria-label="Закрыть"><svg class="i"><use href="#i-close"/></svg></a>
+        <h2 id="modal-title">{{ _('Редактирование товара') if edit and edit.id else _('Новый товар') }}</h2>
+        <a class="btn ghost sm" href="{{ back }}" aria-label="{{ _('Закрыть') }}"><svg class="i"><use href="#i-close"/></svg></a>
       </div>
       {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="id" value="{{ edit.id if edit else '' }}">
-      <label>Категория
+      <label>{{ _('Категория') }}
         <select name="category" required>
-          <option value="">— выберите категорию —</option>
+          <option value="">{{ _('— выберите категорию —') }}</option>
           {% set sel = (edit.category_id or edit.category) if edit else (current.id if current else '') %}
-          {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if sel|string == c.id|string }}>{{ c.name }}</option>{% endfor %}
+          {% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if sel|string == c.id|string }}>{{ _d(c.name) }}</option>{% endfor %}
         </select>
       </label>
       <label>SKU<input name="sku" required maxlength="32" placeholder="FD-106" value="{{ edit.sku if edit else '' }}" autofocus></label>
-      <label>Название<input name="name" required minlength="2" maxlength="120" value="{{ edit.name if edit else '' }}"></label>
-      {% if edit and edit.id %}<p class="hint">Количество меняется через «Приёмка и отгрузка», чтобы каждое изменение попало в историю.</p>{% endif %}
+      <label>{{ _('Название') }}<input name="name" required minlength="2" maxlength="120" value="{{ edit.name if edit else '' }}"></label>
+      {% if edit and edit.id %}<p class="hint">{{ _('Количество меняется через «Приёмка и отгрузка», чтобы каждое изменение попало в историю.') }}</p>{% endif %}
       <div class="actions">
-        <button class="btn">Сохранить</button>
-        <a class="btn ghost" href="{{ back }}">Отмена</a>
+        <button class="btn">{{ _('Сохранить') }}</button>
+        <a class="btn ghost" href="{{ back }}">{{ _('Отмена') }}</a>
       </div>
     </form>
   </div>
@@ -202,41 +203,41 @@
 {% elif page == 'locations' %}
   <div class="split">
     <div class="card flush"><table>
-      <thead><tr><th>Код</th><th>Описание</th><th class="r">Позиций</th><th class="r">В наличии, шт.</th><th></th></tr></thead>
+      <thead><tr><th>{{ _('Код') }}</th><th>{{ _('Описание') }}</th><th class="r">{{ _('Позиций') }}</th><th class="r">{{ _('В наличии, шт.') }}</th><th></th></tr></thead>
       <tbody>
       {% for r in rows %}
-        <tr class="{{ 'sel' if view and view.id == r.id }}"><td class="num">{{ r.code }}</td><td>{{ r.note or '—' }}</td><td class="r num">{{ r.items }}</td><td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('locations', view=r.id) }}">Содержимое</a></td></tr>
+        <tr class="{{ 'sel' if view and view.id == r.id }}"><td class="num">{{ r.code }}</td><td>{{ _d(r.note) or '—' }}</td><td class="r num">{{ r.items }}</td><td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('locations', view=r.id) }}">{{ _('Содержимое') }}</a></td></tr>
       {% endfor %}
       </tbody>
     </table></div>
     <form class="card form" method="post">
-      <h2>Новое место хранения</h2>
+      <h2>{{ _('Новое место хранения') }}</h2>
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <label>Код места<input name="code" required maxlength="7" placeholder="A-01-01"></label>
-      <label>Описание<input name="note" maxlength="80" placeholder="Стеллаж A, полка 1"></label>
-      <button class="btn">Создать место</button>
+      <label>{{ _('Код места') }}<input name="code" required maxlength="7" placeholder="A-01-01"></label>
+      <label>{{ _('Описание') }}<input name="note" maxlength="80" placeholder="{{ _('Стеллаж A, полка 1') }}"></label>
+      <button class="btn">{{ _('Создать место') }}</button>
     </form>
   </div>
   {% if view %}
-    <div class="card-head section"><h2>Что лежит на месте {{ view.code }}</h2></div>
+    <div class="card-head section"><h2>{{ _('Что лежит на месте {code}', code=view.code) }}</h2></div>
     {{ stocktable(contents) }}
   {% endif %}
 
 {% elif page == 'inventory' %}
-  {% call search('Товар, SKU или место хранения') %}
-    <select name="loc" aria-label="Место хранения">
-      <option value="">Все места</option>
+  {% call search(_('Товар, SKU или место хранения')) %}
+    <select name="loc" aria-label="{{ _('Место хранения') }}">
+      <option value="">{{ _('Все места') }}</option>
       {% for l in locations %}<option value="{{ l.id }}" {{ 'selected' if l.id == loc }}>{{ l.code }}</option>{% endfor %}
     </select>
   {% endcall %}
   {{ stocktable(rows) }}
-  <p class="total">Итого в наличии: <b>{{ rows|sum(attribute='qty') }}</b> шт. в {{ rows|length }} позициях</p>
+  <p class="total">{{ _('Итого в наличии:') }} <b>{{ rows|sum(attribute='qty') }}</b> {{ _('шт. в {k} позициях', k=rows|length) }}</p>
 
 {% elif page == 'history' %}
-  {% call search('Товар или SKU') %}
-    <select name="type" aria-label="Тип операции">
-      <option value="">Приёмка и отгрузка</option>
-      {% for k in ('in', 'out') %}<option value="{{ k }}" {{ 'selected' if request.args.type == k }}>{{ OP_TYPES[k] }}</option>{% endfor %}
+  {% call search(_('Товар или SKU')) %}
+    <select name="type" aria-label="{{ _('Тип операции') }}">
+      <option value="">{{ _('Приёмка и отгрузка') }}</option>
+      {% for k in ('in', 'out') %}<option value="{{ k }}" {{ 'selected' if request.args.type == k }}>{{ _(OP_TYPES[k]) }}</option>{% endfor %}
     </select>
   {% endcall %}
   {{ optable(rows, 'Ничего не найдено') }}
@@ -246,121 +247,120 @@
     {% for d in deps %}
     <a class="card cat {{ 'on' if current and current.id == d.id }}" href="{{ url_for('staff', dep=d.id) }}">
       <span class="kpi-icon"><svg class="i"><use href="#i-{{ d.icon }}"/></svg></span>
-      <span><b>{{ d.name }}</b><small>{{ d.people }} сотрудн.</small></span>
+      <span><b>{{ _d(d.name) }}</b><small>{{ _('{n} сотрудн.', n=d.people) }}</small></span>
     </a>
     {% endfor %}
   </div>
   <div class="split">
     <div>
-      {{ search('Поиск по ФИО, должности или телефону' + (' в отделе «' ~ current.name ~ '»' if current else ''), {'dep': current.id} if current else {}) }}
+      {{ search(_('Поиск по ФИО, должности или телефону в отделе «{name}»', name=_d(current.name)) if current else _('Поиск по ФИО, должности или телефону'), {'dep': current.id} if current else {}) }}
       {% if current or q %}
-        <div class="card-head"><h2>{{ current.name if current else 'Результаты поиска' }}</h2>{% if current %}<a href="{{ url_for('staff') }}">Все отделы</a>{% endif %}</div>
+        <div class="card-head"><h2>{{ _d(current.name) if current else _('Результаты поиска') }}</h2>{% if current %}<a href="{{ url_for('staff') }}">{{ _('Все отделы') }}</a>{% endif %}</div>
         <div class="card flush"><table>
-          <thead><tr><th>ФИО</th><th>Должность</th>{% if not current %}<th>Отдел</th>{% endif %}<th>Телефон</th><th>Смена</th><th>Работает с</th><th></th></tr></thead>
+          <thead><tr><th>{{ _('ФИО') }}</th><th>{{ _('Должность') }}</th>{% if not current %}<th>{{ _('Отдел') }}</th>{% endif %}<th>{{ _('Телефон') }}</th><th>{{ _('Смена') }}</th><th>{{ _('Работает с') }}</th><th></th></tr></thead>
           <tbody>
           {% for e in rows %}
-            <tr><td><b>{{ e.full_name }}</b></td><td>{{ e.position }}</td>{% if not current %}<td class="muted">{{ e.department }}</td>{% endif %}<td class="muted">{{ e.phone or '—' }}</td><td><span class="tag {{ 'in' if e.shift == 'Дневная' else 'out' }}">{{ e.shift }}</span></td><td class="muted">{{ e.hired_at }}</td><td class="r"><a href="{{ url_for('staff', dep=e.department_id, edit=e.id) }}">Изменить</a></td></tr>
+            <tr><td><b>{{ _d(e.full_name) }}</b></td><td>{{ _d(e.position) }}</td>{% if not current %}<td class="muted">{{ _d(e.department) }}</td>{% endif %}<td class="muted">{{ e.phone or '—' }}</td><td><span class="tag {{ 'in' if e.shift == 'Дневная' else 'out' }}">{{ _d(e.shift) }}</span></td><td class="muted">{{ e.hired_at }}</td><td class="r"><a href="{{ url_for('staff', dep=e.department_id, edit=e.id) }}">{{ _('Изменить') }}</a></td></tr>
           {% else %}
-            <tr><td colspan="7" class="empty">Сотрудники не найдены</td></tr>
+            <tr><td colspan="7" class="empty">{{ _('Сотрудники не найдены') }}</td></tr>
           {% endfor %}
           </tbody>
         </table></div>
       {% else %}
-        <div class="card empty">Выберите отдел, чтобы увидеть его сотрудников</div>
+        <div class="card empty">{{ _('Выберите отдел, чтобы увидеть его сотрудников') }}</div>
       {% endif %}
     </div>
     <form class="card form" method="post">
-      <h2>{{ 'Редактирование сотрудника' if edit and edit.id else 'Новый сотрудник' }}</h2>
+      <h2>{{ _('Редактирование сотрудника') if edit and edit.id else _('Новый сотрудник') }}</h2>
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="id" value="{{ edit.id if edit else '' }}">
-      <label>Отдел
+      <label>{{ _('Отдел') }}
         <select name="department" required>
-          <option value="">— выберите отдел —</option>
+          <option value="">{{ _('— выберите отдел —') }}</option>
           {% set sel = (edit.department_id or edit.department) if edit else (current.id if current else '') %}
-          {% for d in deps %}<option value="{{ d.id }}" {{ 'selected' if sel|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+          {% for d in deps %}<option value="{{ d.id }}" {{ 'selected' if sel|string == d.id|string }}>{{ _d(d.name) }}</option>{% endfor %}
         </select>
       </label>
-      <label>ФИО<input name="full_name" required minlength="3" maxlength="80" value="{{ edit.full_name if edit else '' }}"></label>
-      <label>Должность<input name="position" required minlength="2" maxlength="60" placeholder="Кладовщик" value="{{ edit.position if edit else '' }}"></label>
-      <label>Телефон<input name="phone" maxlength="20" placeholder="+998 90 123-45-67" value="{{ edit.phone if edit else '' }}"></label>
-      <label>Смена
+      <label>{{ _('ФИО') }}<input name="full_name" required minlength="3" maxlength="80" value="{{ edit.full_name if edit else '' }}"></label>
+      <label>{{ _('Должность') }}<input name="position" required minlength="2" maxlength="60" placeholder="{{ _('Кладовщик') }}" value="{{ edit.position if edit else '' }}"></label>
+      <label>{{ _('Телефон') }}<input name="phone" maxlength="20" placeholder="+998 90 123-45-67" value="{{ edit.phone if edit else '' }}"></label>
+      <label>{{ _('Смена') }}
         <select name="shift" required>
-          {% for s in shifts %}<option {{ 'selected' if edit and edit.shift == s }}>{{ s }}</option>{% endfor %}
+          {% for s in shifts %}<option value="{{ s }}" {{ 'selected' if edit and edit.shift == s }}>{{ _d(s) }}</option>{% endfor %}
         </select>
       </label>
       <div class="actions">
-        <button class="btn">Сохранить</button>
-        {% if edit and edit.id %}<a class="btn ghost" href="{{ url_for('staff', dep=current.id if current else None) }}">Отмена</a>{% endif %}
+        <button class="btn">{{ _('Сохранить') }}</button>
+        {% if edit and edit.id %}<a class="btn ghost" href="{{ url_for('staff', dep=current.id if current else None) }}">{{ _('Отмена') }}</a>{% endif %}
       </div>
     </form>
   </div>
 
 {% elif page == 'operation' %}
-  {% set verb = 'приёмку' if kind == 'in' else 'отгрузку' %}
-  <div class="op-top">
+    <div class="op-top">
     <div class="seg">
-      <a class="{{ 'on' if kind == 'in' }}" href="{{ url_for('operation', type='in', cat=cat) }}"><svg class="i"><use href="#i-in"/></svg>Приёмка</a>
-      <a class="{{ 'on' if kind == 'out' }}" href="{{ url_for('operation', type='out', cat=cat) }}"><svg class="i"><use href="#i-out"/></svg>Отгрузка</a>
+      <a class="{{ 'on' if kind == 'in' }}" href="{{ url_for('operation', type='in', cat=cat) }}"><svg class="i"><use href="#i-in"/></svg>{{ _('Приёмка') }}</a>
+      <a class="{{ 'on' if kind == 'out' }}" href="{{ url_for('operation', type='out', cat=cat) }}"><svg class="i"><use href="#i-out"/></svg>{{ _('Отгрузка') }}</a>
     </div>
-    <p class="muted">{{ 'Выберите товар, место и количество — товар поступит на склад.' if kind == 'in' else 'Выберите товар, место и количество — товар уйдёт со склада.' }}</p>
+    <p class="muted">{{ _('Выберите товар, место и количество — товар поступит на склад.') if kind == 'in' else _('Выберите товар, место и количество — товар уйдёт со склада.') }}</p>
   </div>
 
-  <nav class="tabs" aria-label="Категории товаров">
+  <nav class="tabs" aria-label="{{ _('Категории товаров') }}">
     {% for c in cats %}
-    <a class="tab {{ 'on' if c.id == cat }}" href="{{ url_for('operation', type=kind, cat=c.id) }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg>{{ c.name }}</a>
+    <a class="tab {{ 'on' if c.id == cat }}" href="{{ url_for('operation', type=kind, cat=c.id) }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg>{{ _d(c.name) }}</a>
     {% endfor %}
   </nav>
 
-  <form class="op-grid" method="post" action="{{ url_for('operation', type=kind, cat=cat) }}" data-op="{{ OP_TYPES[kind] }}">
+  <form class="op-grid" method="post" action="{{ url_for('operation', type=kind, cat=cat) }}" data-op="{{ _(OP_TYPES[kind]) }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="hidden" name="type" value="{{ kind }}">
-    <div class="pgrid" role="radiogroup" aria-label="Товар">
+    <div class="pgrid" role="radiogroup" aria-label="{{ _('Товар') }}">
       {% for p in products %}
       {% set empty = kind == 'out' and p.stock == 0 %}
       <label class="pcard {{ 'empty' if empty }}">
-        <input type="radio" name="product" value="{{ p.id }}" required {{ 'checked' if form.product == p.id|string }} {{ 'disabled' if empty }} data-name="{{ p.name }}" data-sku="{{ p.sku }}">
+        <input type="radio" name="product" value="{{ p.id }}" required {{ 'checked' if form.product == p.id|string }} {{ 'disabled' if empty }} data-name="{{ _d(p.name) }}" data-sku="{{ p.sku }}">
         <span class="pcard-in">
           <span class="pcard-ico"><svg class="i"><use href="#i-{{ current.icon }}"/></svg></span>
           <span class="pcard-sku">{{ p.sku }}</span>
-          <b>{{ p.name }}</b>
-          <span class="pcard-stock"><span class="dot {{ 'low' if p.stock < 30 }}"></span>{{ p.stock }} шт. в наличии</span>
+          <b>{{ _d(p.name) }}</b>
+          <span class="pcard-stock"><span class="dot {{ 'low' if p.stock < 30 }}"></span>{{ _('{n} шт. в наличии', n=p.stock) }}</span>
           <span class="pcard-check"><svg class="i"><use href="#i-check"/></svg></span>
         </span>
       </label>
       {% else %}
-      <p class="empty">В этой категории нет товаров</p>
+      <p class="empty">{{ _('В этой категории нет товаров') }}</p>
       {% endfor %}
     </div>
 
     <div class="card form op-side {{ kind }}">
       <div class="op-badge"><svg class="i"><use href="#i-{{ kind }}"/></svg></div>
-      <h2>{{ 'Приёмка товара на склад' if kind == 'in' else 'Отгрузка товара со склада' }}</h2>
-      <div class="picked" id="picked"><small>Товар</small><b>Выберите товар слева</b></div>
-      {% if kind == 'in' %}{{ locselect('dst', 'Куда положить') }}{% else %}{{ locselect('src', 'Откуда взять') }}{% endif %}
-      <label>Количество, шт.
+      <h2>{{ _('Приёмка товара на склад') if kind == 'in' else _('Отгрузка товара со склада') }}</h2>
+      <div class="picked" id="picked"><small>{{ _('Товар') }}</small><b>{{ _('Выберите товар слева') }}</b></div>
+      {% if kind == 'in' %}{{ locselect('dst', _('Куда положить')) }}{% else %}{{ locselect('src', _('Откуда взять')) }}{% endif %}
+      <label>{{ _('Количество, шт.') }}
         <span class="stepper">
-          <button type="button" class="btn ghost" data-step="-1" aria-label="Меньше">−</button>
+          <button type="button" class="btn ghost" data-step="-1" aria-label="{{ _('Меньше') }}">−</button>
           <input type="number" name="qty" min="1" max="1000000" step="1" required value="{{ form.qty or 1 }}">
-          <button type="button" class="btn ghost" data-step="1" aria-label="Больше">+</button>
+          <button type="button" class="btn ghost" data-step="1" aria-label="{{ _('Больше') }}">+</button>
         </span>
       </label>
       <div class="quick">{% for n in [5, 10, 25, 50, 100] %}<button type="button" data-qty="{{ n }}">{{ n }}</button>{% endfor %}</div>
-      {% if kind == 'out' %}<p class="hint" id="avail">Выберите товар и место — покажем, сколько в наличии</p>{% endif %}
-      <button class="btn go">Провести {{ verb }}</button>
+      {% if kind == 'out' %}<p class="hint" id="avail">{{ _('Выберите товар и место — покажем, сколько в наличии') }}</p>{% endif %}
+      <button class="btn go">{{ _('Провести приёмку') if kind == 'in' else _('Провести отгрузку') }}</button>
     </div>
   </form>
 
-  <div class="card-head feed-head"><h2>Последние {{ 'приёмки' if kind == 'in' else 'отгрузки' }}</h2><a href="{{ url_for('history', type=kind) }}">Вся история</a></div>
+  <div class="card-head feed-head"><h2>{{ _('Последние приёмки') if kind == 'in' else _('Последние отгрузки') }}</h2><a href="{{ url_for('history', type=kind) }}">{{ _('Вся история') }}</a></div>
   <div class="card feed">
     {% for o in ops %}
     <div class="feed-row">
       <span class="feed-ico {{ o.type }}"><svg class="i"><use href="#i-{{ o.type }}"/></svg></span>
-      <span class="feed-main"><b>{{ o.product }}</b><small>{{ o.sku }} · {{ o.category }} · {{ o.src or o.dst }}{% if o.username %} · {{ o.username }}{% endif %}</small></span>
-      <span class="feed-qty {{ o.type }}">{{ '+' if o.type == 'in' else '−' }}{{ o.qty }} шт.</span>
+      <span class="feed-main"><b>{{ _d(o.product) }}</b><small>{{ o.sku }} · {{ _d(o.category) }} · {{ o.src or o.dst }}{% if o.username %} · {{ o.username }}{% endif %}</small></span>
+      <span class="feed-qty {{ o.type }}">{{ '+' if o.type == 'in' else '−' }}{{ o.qty }} {{ _('шт.') }}</span>
       <time class="muted">{{ o.created_at[8:10] }}.{{ o.created_at[5:7] }} {{ o.created_at[11:16] }}</time>
     </div>
     {% else %}
-    <p class="empty">Операций пока нет</p>
+    <p class="empty">{{ _('Операций пока нет') }}</p>
     {% endfor %}
   </div>
   <script type="application/json" id="stock-data">{{ stock|tojson }}</script>

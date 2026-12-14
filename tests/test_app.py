@@ -152,14 +152,48 @@ ok("Выберите отдел" in post("/staff", full_name="Иван Иван�
 ok("<script>" not in post("/staff", full_name="<script>x</script>", position="Кладовщик", shift="Дневная", department=1).text, "staff html escaped")
 r = c.get("/")
 ok(r.headers.get("Content-Security-Policy", "").startswith("default-src"), "CSP header")
+# Язык и тема
+ok('lang="ru" data-theme="light"' in c.get("/").text, "default: russian, light theme")
+r = c.get("/pref/lang/uz?next=/catalog?cat=1")
+ok(r.status_code == 302 and r.headers["Location"].endswith("/catalog?cat=1") and "lang=uz" in r.headers.get("Set-Cookie", ""),
+   "switch to uzbek and go back")
+uz = c.get("/catalog?cat=1").text
+ok('lang="uz"' in uz and "Asosiy menyu" in uz and "Oziq-ovqat" in uz and "Basmati guruch 5 kg" in uz
+   and "Главное меню" not in uz, "catalog in uzbek")
+for url, words in [("/", ["Toifalar boʻyicha mavjud", "Bugun", "Boʻlimlar boʻyicha xodimlar"]),
+                   ("/operations?type=out", ["Tovarni ombordan joʻnatish", "Soʻnggi joʻnatishlar", "Joʻnatish"]),
+                   ("/inventory", ["Jami mavjud:", "Barcha joylar"]),
+                   ("/locations", ["Yangi saqlash joyi", "A tokcha, 1-polka"]),
+                   ("/history", ["Amal turi", "Qabul va joʻnatish"]),
+                   ("/staff?dep=1", ["Xodimlar", "Aziz Karimov", "Katta omborchi", "Kunduzgi"])]:
+    t = c.get(url).text
+    ok(all(w in t for w in words), f"uzbek page {url}")
+ok("Saqlash joyida tovar yetarli emas" in post("/operations", type="out", product=1, src=2, qty=99999).text,
+   "uzbek error message")
+ok("Tovar saqlandi" in post("/catalog", sku="UZ-1", name="Test", category=1).text, "uzbek flash")
+ok("Xodim saqlandi" in post("/staff", full_name="Ali Valiyev", position="Omborchi", shift="Ночная", department=1).text,
+   "staff form with translated shift label still saves")
+c.get("/pref/lang/ru?next=/")
+ok("Главное меню" in c.get("/catalog").text, "back to russian")
+ok("lang=xx" not in c.get("/pref/lang/xx").headers.get("Set-Cookie", ""), "unknown language ignored")
+ok(c.get("/pref/lang/uz?next=//evil.example").headers["Location"].endswith("/"), "no open redirect")
+c.get("/pref/lang/ru")
+r = c.get("/pref/theme/dark?next=/inventory")
+ok("theme=dark" in r.headers.get("Set-Cookie", ""), "dark theme cookie")
+ok('data-theme="dark"' in c.get("/").text and "#i-sun" in c.get("/").text, "dark theme applied, sun toggle shown")
+c.get("/pref/theme/light")
+ok('data-theme="light"' in c.get("/").text, "back to light theme")
 c.post("/logout", data={"csrf": tok})
 ok(c.get("/").status_code == 302, "logout works")
+ok(c.get("/pref/lang/uz?next=/login").status_code == 302 and "Ombor tizimiga kirish" in c.get("/login").text,
+   "language switch works on login page")
+c.get("/pref/lang/ru")
 
 # Persistence after restart: new process, same DB
 out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app, flask; "
                       f"ctx=app.app.app_context(); ctx.push(); print(app.query('select qty from inventory where product_id=1 and location_id=2', one=True)['qty'], app.query('select count(*) c from products', one=True)['c'])"],
                      capture_output=True, text=True, env=os.environ)
-ok(out.stdout.split() == [str(before + 4), "37"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
+ok(out.stdout.split() == [str(before + 4), "38"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
 
 # Upgrade of an old database (no catalog): demo data recreated, users kept
 old = os.path.join(tempfile.mkdtemp(), "old.db")

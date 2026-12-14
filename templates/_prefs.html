@@ -1,0 +1,11 @@
+{# Переключатели языка (RU/UZ) и темы (день/ночь) #}
+{% macro prefs() %}
+<div class="prefs">
+  {% set here = request.full_path.rstrip('?') %}
+  <div class="langs" role="group" aria-label="{{ _('Язык') }}">
+    {% for code, name in [('ru', 'RU'), ('uz', 'UZ')] %}<a class="{{ 'on' if lang == code }}" href="{{ url_for('set_pref', key='lang', value=code, next=here) }}" hreflang="{{ code }}">{{ name }}</a>{% endfor %}
+  </div>
+  {% set dark = theme == 'dark' %}
+  <a class="btn ghost sm theme" href="{{ url_for('set_pref', key='theme', value='light' if dark else 'dark', next=here) }}" title="{{ _('Дневной режим') if dark else _('Ночной режим') }}" aria-label="{{ _('Дневной режим') if dark else _('Ночной режим') }}"><svg class="i"><use href="#i-{{ 'sun' if dark else 'moon' }}"/></svg></a>
+</div>
+{% endmacro %}

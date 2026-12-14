@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -32,34 +32,39 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
 </svg>
+<script type="application/json" id="i18n">{{ {'avail': _('В наличии на этом месте: {n} шт.'), 'confirm': _('Подтвердить операцию?'), 'pcs': _('шт.'), 'product': _('Товар')}|tojson }}</script>
+{% from "_prefs.html" import prefs with context %}
 {% block body %}
 <div class="app">
   <aside class="side" id="side">
     <a class="brand" href="{{ url_for('dashboard') }}"><svg class="i"><use href="#i-flame"/></svg>BrightFlame <small>WMS</small></a>
     <nav>
       {% if page == 'catalog' and cats %}
-      <a class="back" href="{{ url_for('dashboard') }}"><svg class="i"><use href="#i-back"/></svg>Главное меню</a>
-      <div class="nav-title">Каталог товаров</div>
+      <a class="back" href="{{ url_for('dashboard') }}"><svg class="i"><use href="#i-back"/></svg>{{ _('Главное меню') }}</a>
+      <div class="nav-title">{{ _('Каталог товаров') }}</div>
       {% for c in cats %}
-      <a href="{{ url_for('catalog', cat=c.id) }}" class="{{ 'on' if current and current.id == c.id }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg><span>{{ c.name }}</span><small>{{ c.items }}</small></a>
+      <a href="{{ url_for('catalog', cat=c.id) }}" class="{{ 'on' if current and current.id == c.id }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg><span>{{ _d(c.name) }}</span><small>{{ c.items }}</small></a>
       {% endfor %}
       {% else %}
       {% for key, label, icon in NAV %}
-      <a href="{{ url_for(key) }}" class="{{ 'on' if page == key }}"><svg class="i"><use href="#i-{{ icon }}"/></svg>{{ label }}</a>
+      <a href="{{ url_for(key) }}" class="{{ 'on' if page == key }}"><svg class="i"><use href="#i-{{ icon }}"/></svg>{{ _(label) }}</a>
       {% endfor %}
       {% endif %}
     </nav>
   </aside>
   <main class="main">
     <header class="top">
-      <button class="btn ghost sm menu" type="button" data-toggle="side" aria-label="Меню"><svg class="i"><use href="#i-menu"/></svg></button>
+      <button class="btn ghost sm menu" type="button" data-toggle="side" aria-label="{{ _('Меню') }}"><svg class="i"><use href="#i-menu"/></svg></button>
       <h1>{{ title }}</h1>
+      {{ prefs() }}
       <form class="user" method="post" action="{{ url_for('logout') }}">
         <span>{{ user }}</span>
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button class="btn ghost sm" title="Выйти"><svg class="i"><use href="#i-exit"/></svg>Выйти</button>
+        <button class="btn ghost sm" title="{{ _('Выйти') }}"><svg class="i"><use href="#i-exit"/></svg><span>{{ _('Выйти') }}</span></button>
       </form>
     </header>
     {% block flash %}{% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}{% endblock %}
