@@ -176,6 +176,60 @@
   {% endcall %}
   {{ optable(rows, 'Ничего не найдено') }}
 
+{% elif page == 'staff' %}
+  <div class="cats">
+    {% for d in deps %}
+    <a class="card cat {{ 'on' if current and current.id == d.id }}" href="{{ url_for('staff', dep=d.id) }}">
+      <span class="kpi-icon"><svg class="i"><use href="#i-{{ d.icon }}"/></svg></span>
+      <span><b>{{ d.name }}</b><small>{{ d.people }} сотрудн.</small></span>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="split">
+    <div>
+      {{ search('Поиск по ФИО, должности или телефону' + (' в отделе «' ~ current.name ~ '»' if current else ''), {'dep': current.id} if current else {}) }}
+      {% if current or q %}
+        <div class="card-head"><h2>{{ current.name if current else 'Результаты поиска' }}</h2>{% if current %}<a href="{{ url_for('staff') }}">Все отделы</a>{% endif %}</div>
+        <div class="card flush"><table>
+          <thead><tr><th>ФИО</th><th>Должность</th>{% if not current %}<th>Отдел</th>{% endif %}<th>Телефон</th><th>Смена</th><th>Работает с</th><th></th></tr></thead>
+          <tbody>
+          {% for e in rows %}
+            <tr><td><b>{{ e.full_name }}</b></td><td>{{ e.position }}</td>{% if not current %}<td class="muted">{{ e.department }}</td>{% endif %}<td class="muted">{{ e.phone or '—' }}</td><td><span class="tag {{ 'in' if e.shift == 'Дневная' else 'out' }}">{{ e.shift }}</span></td><td class="muted">{{ e.hired_at }}</td><td class="r"><a href="{{ url_for('staff', dep=e.department_id, edit=e.id) }}">Изменить</a></td></tr>
+          {% else %}
+            <tr><td colspan="7" class="empty">Сотрудники не найдены</td></tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+      {% else %}
+        <div class="card empty">Выберите отдел, чтобы увидеть его сотрудников</div>
+      {% endif %}
+    </div>
+    <form class="card form" method="post">
+      <h2>{{ 'Редактирование сотрудника' if edit and edit.id else 'Новый сотрудник' }}</h2>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="id" value="{{ edit.id if edit else '' }}">
+      <label>Отдел
+        <select name="department" required>
+          <option value="">— выберите отдел —</option>
+          {% set sel = (edit.department_id or edit.department) if edit else (current.id if current else '') %}
+          {% for d in deps %}<option value="{{ d.id }}" {{ 'selected' if sel|string == d.id|string }}>{{ d.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>ФИО<input name="full_name" required minlength="3" maxlength="80" value="{{ edit.full_name if edit else '' }}"></label>
+      <label>Должность<input name="position" required minlength="2" maxlength="60" placeholder="Кладовщик" value="{{ edit.position if edit else '' }}"></label>
+      <label>Телефон<input name="phone" maxlength="20" placeholder="+998 90 123-45-67" value="{{ edit.phone if edit else '' }}"></label>
+      <label>Смена
+        <select name="shift" required>
+          {% for s in shifts %}<option {{ 'selected' if edit and edit.shift == s }}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="actions">
+        <button class="btn">Сохранить</button>
+        {% if edit and edit.id %}<a class="btn ghost" href="{{ url_for('staff', dep=current.id if current else None) }}">Отмена</a>{% endif %}
+      </div>
+    </form>
+  </div>
+
 {% elif page == 'operation' %}
   <div class="seg">
     <a class="{{ 'on' if kind == 'in' }}" href="{{ url_for('operation', type='in') }}"><svg class="i"><use href="#i-in"/></svg>Приёмка</a>

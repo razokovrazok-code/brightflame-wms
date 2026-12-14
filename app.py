@@ -46,7 +46,9 @@ NAV = [
     ("inventory", "В наличии", "layers"),
     ("locations", "Места хранения", "pin"),
     ("history", "История перемещений", "clock"),
+    ("staff", "Сотрудники", "users"),
 ]
+SHIFTS = ("Дневная", "Ночная")
 TITLES = {key: label for key, label, _ in NAV}
 
 SCHEMA = """
@@ -93,6 +95,20 @@ CREATE TABLE IF NOT EXISTS operations (
 );
 CREATE INDEX IF NOT EXISTS idx_operations_created ON operations(created_at);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
+CREATE TABLE IF NOT EXISTS departments (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    icon TEXT NOT NULL DEFAULT 'users'
+);
+CREATE TABLE IF NOT EXISTS employees (
+    id            INTEGER PRIMARY KEY,
+    full_name     TEXT NOT NULL,
+    position      TEXT NOT NULL,
+    phone         TEXT NOT NULL DEFAULT '',
+    shift         TEXT NOT NULL DEFAULT 'Дневная' CHECK (shift IN ('Дневная', 'Ночная')),
+    department_id INTEGER NOT NULL REFERENCES departments(id),
+    hired_at      TEXT NOT NULL DEFAULT (date('now', 'localtime'))
+);
 """
 
 # Каталог: 7 категорий по 5 демо-товаров (название, SKU-префикс, иконка, товары)
@@ -111,6 +127,24 @@ DEMO_CATALOG = [
                                                "Семена томатов", "Лейка 10 л"]),
     ("Товары для дома", "HM", "home", ["Набор кастрюль, 3 шт.", "Полотенце банное", "Лампа настольная LED",
                                        "Комплект постельного белья", "Сковорода 28 см"]),
+]
+# Сотрудники склада по отделам (вымышленные люди и телефоны)
+DEMO_STAFF = [
+    ("Приёмка", "in", [("Азиз Каримов", "Старший кладовщик", "Дневная"),
+                       ("Дилноза Юсупова", "Кладовщик", "Дневная"),
+                       ("Сардор Рахимов", "Грузчик", "Ночная")]),
+    ("Отгрузка", "out", [("Бобур Турсунов", "Старший комплектовщик", "Дневная"),
+                         ("Мадина Исмоилова", "Комплектовщик", "Дневная"),
+                         ("Жасур Хамидов", "Грузчик", "Ночная")]),
+    ("Складской учёт", "layers", [("Нодира Ахмедова", "Учётчик", "Дневная"),
+                                  ("Гулнора Саидова", "Оператор WMS", "Дневная"),
+                                  ("Ильхом Назаров", "Оператор WMS", "Ночная")]),
+    ("Логистика", "move", [("Тимур Абдуллаев", "Логист", "Дневная"),
+                           ("Отабек Эргашев", "Водитель погрузчика", "Дневная"),
+                           ("Фаррух Усмонов", "Водитель погрузчика", "Ночная")]),
+    ("Администрация", "users", [("Шахзода Мирзаева", "Начальник склада", "Дневная"),
+                                ("Камола Рашидова", "Менеджер по персоналу", "Дневная"),
+                                ("Севара Холматова", "Бухгалтер", "Дневная")]),
 ]
 DEMO_LOCATIONS = [
     ("A-01-01", "Стеллаж A, полка 1"), ("A-01-02", "Стеллаж A, полка 2"),
@@ -152,6 +186,22 @@ def init_db():
     db.executescript(SCHEMA)
     if not query("SELECT 1 FROM products LIMIT 1", one=True):
         seed_demo()
+    if not query("SELECT 1 FROM departments LIMIT 1", one=True):
+        seed_staff()
+
+
+def seed_staff():
+    """5 отделов по 3 сотрудника; телефоны заведомо вымышленные (+998 90 000-…)."""
+    n = 0
+    with get_db() as db:
+        for dep_id, (name, icon, people) in enumerate(DEMO_STAFF, start=1):
+            db.execute("INSERT INTO departments (id, name, icon) VALUES (?, ?, ?)", (dep_id, name, icon))
+            for full_name, position, shift in people:
+                n += 1
+                hired = (date.today() - timedelta(days=90 + n * 47)).isoformat()
+                db.execute("INSERT INTO employees (full_name, position, phone, shift, department_id, hired_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?)",
+                           (full_name, position, f"+998 90 000-{10 + n:02d}-{n * 7 % 100:02d}", shift, dep_id, hired))
 
 
 def seed_demo():
@@ -454,6 +504,52 @@ def history():
     kind = request.args.get("type", "")
     kind = kind if kind in OP_TYPES else ""
     return render("history", rows=operations(kind, request.args.get("q", "").strip()))
+
+
+@app.route("/staff", methods=["GET", "POST"])
+def staff():
+    dep = to_int(request.args.get("dep"))
+    edit = query("SELECT * FROM employees WHERE id = ?", (to_int(request.args.get("edit")),), one=True)
+    if request.method == "POST":
+        f = request.form
+        eid = to_int(f.get("id"))
+        full_name = " ".join(f.get("full_name", "").split())
+        position = " ".join(f.get("position", "").split())
+        phone = f.get("phone", "").strip()
+        shift = f.get("shift")
+        department = to_int(f.get("department"))
+        if not 3 <= len(full_name) <= 80 or not 2 <= len(position) <= 60:
+            flash("ФИО: 3–80 символов. Должность: 2–60 символов.", "error")
+        elif phone and not re.fullmatch(r"\+?[\d\s()-]{7,20}", phone):
+            flash("Телефон: только цифры, пробелы, скобки и дефис, например +998 90 123-45-67", "error")
+        elif shift not in SHIFTS:
+            flash("Выберите смену", "error")
+        elif not query("SELECT 1 FROM departments WHERE id = ?", (department,), one=True):
+            flash("Выберите отдел", "error")
+        else:
+            with get_db() as db:
+                if eid:
+                    db.execute("UPDATE employees SET full_name = ?, position = ?, phone = ?, shift = ?, "
+                               "department_id = ? WHERE id = ?", (full_name, position, phone, shift, department, eid))
+                else:
+                    db.execute("INSERT INTO employees (full_name, position, phone, shift, department_id) "
+                               "VALUES (?, ?, ?, ?, ?)", (full_name, position, phone, shift, department))
+            flash("Сотрудник сохранён", "ok")
+            return redirect(url_for("staff", dep=department))
+        edit = f
+    deps = query("""
+        SELECT d.*, COUNT(e.id) AS people FROM departments d
+        LEFT JOIN employees e ON e.department_id = d.id GROUP BY d.id ORDER BY d.id""")
+    current = next((d for d in deps if d["id"] == dep), None)
+    search = request.args.get("q", "").strip()
+    rows = []
+    if current or search:
+        dep_id = current["id"] if current else None
+        rows = query("""
+            SELECT e.*, d.name AS department FROM employees e JOIN departments d ON d.id = e.department_id
+            WHERE (? IS NULL OR e.department_id = ?) AND (e.full_name LIKE ? OR e.position LIKE ? OR e.phone LIKE ?)
+            ORDER BY e.full_name""", (dep_id, dep_id, *[f"%{search}%"] * 3))
+    return render("staff", deps=deps, current=current, rows=rows, edit=edit, q=search, shifts=SHIFTS)
 
 
 # ---------- Командная строка ----------

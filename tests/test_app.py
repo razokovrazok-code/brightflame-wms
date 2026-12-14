@@ -28,6 +28,8 @@ with A.app_context():
     ok(count("select count(*) from operations") > 50, "demo operations generated")
     ok(count("select count(*) from operations where created_at >= date('now', '-6 days')") > 10, "demo ops in last 7 days")
     ok(count("select min(qty) from inventory") > 0, "no zero/negative stock")
+    ok(count("select count(*) from departments") == 5, "5 departments")
+    ok(count("select count(*) from employees") == 15, "15 demo employees")
     with db:
         db.execute("insert into users(username,password_hash) values(?,?)", ("admin", generate_password_hash("secret123")))
 
@@ -43,7 +45,7 @@ ok(r.status_code == 302, "login ok")
 r = c.get("/"); tok = re.search(r'name="csrf" value="(\w+)"', r.text).group(1)
 ok(r.status_code == 200 and "Наименований товаров" in r.text and "<rect" in r.text, "dashboard renders with chart")
 nav = r.text
-for label in ["Каталог", "Приёмка и отгрузка", "В наличии", "Места хранения", "История перемещений"]:
+for label in ["Каталог", "Приёмка и отгрузка", "В наличии", "Места хранения", "История перемещений", "Сотрудники"]:
     ok(label in nav, f"menu has {label}")
 ok(">Товары<" not in nav and ">Перемещение<" not in nav and ">Остатки<" not in nav, "old menu items removed")
 for p in ["/catalog", "/catalog?cat=2", "/catalog?q=FD-1", "/catalog?cat=1&q=Рис", "/catalog?cat=1&edit=2",
@@ -105,6 +107,23 @@ h = c.get("/history").text
 ok(h.count("admin") >= 3, "history records user")
 ok(">Перемещение<" not in c.get("/history").text.split("<tbody>")[0], "history filter has only in/out")
 ok("<script>" not in post("/catalog", sku="TS-3000", name="<script>x</script>", category=1).text, "html escaped")
+for p in ["/staff", "/staff?dep=1", "/staff?q=Оператор", "/staff?dep=5&edit=13"]:
+    ok(c.get(p).status_code == 200, f"GET {p}")
+ok("Выберите отдел" in c.get("/staff").text, "staff asks to pick department")
+st = c.get("/staff?dep=1").text
+ok("Азиз Каримов" in st and "Бобур Турсунов" not in st, "department shows its employees")
+ok(c.get("/staff?q=Оператор").text.count("Оператор WMS") == 2, "staff search")
+r = post("/staff", full_name="Тест  Тестов", position="Кладовщик", phone="+998 90 000-99-99", shift="Ночная", department=2)
+ok("Сотрудник сохранён" in r.text and "Тест Тестов" in r.text, "add employee")
+with A.app_context():
+    emp = wms.query("select id from employees where full_name='Тест Тестов'", one=True)["id"]
+r = post("/staff", id=emp, full_name="Тест Тестов", position="Логист", phone="", shift="Дневная", department=4)
+ok("Логист" in r.text and "Логистика" in r.text, "edit employee and move to another department")
+ok("ФИО" in post("/staff", full_name="X", position="Кладовщик", shift="Дневная", department=1).text, "short name rejected")
+ok("Телефон: только цифры" in post("/staff", full_name="Иван Иванов", position="Кладовщик", phone="abc<>", shift="Дневная", department=1).text, "bad phone rejected")
+ok("Выберите смену" in post("/staff", full_name="Иван Иванов", position="Кладовщик", shift="Утренняя", department=1).text, "bad shift rejected")
+ok("Выберите отдел" in post("/staff", full_name="Иван Иванов", position="Кладовщик", shift="Дневная", department=77).text, "bad department rejected")
+ok("<script>" not in post("/staff", full_name="<script>x</script>", position="Кладовщик", shift="Дневная", department=1).text, "staff html escaped")
 r = c.get("/")
 ok(r.headers.get("Content-Security-Policy", "").startswith("default-src"), "CSP header")
 c.post("/logout", data={"csrf": tok})
@@ -132,8 +151,8 @@ con.commit(); con.close()
 env = dict(os.environ, WMS_DB=old)
 out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app; "
                       f"ctx=app.app.app_context(); ctx.push(); q=lambda s: app.query(s, one=True)[0]; "
-                      f"print(q('select count(*) from categories'), q('select count(*) from products'), q('select username from users'))"],
+                      f"print(q('select count(*) from categories'), q('select count(*) from products'), q('select username from users'), q('select count(*) from employees'))"],
                      capture_output=True, text=True, env=env)
-ok(out.stdout.split() == ["7", "35", "boss"], f"old database upgraded, users kept ({out.stdout.strip()} {out.stderr[-200:]})")
+ok(out.stdout.split() == ["7", "35", "boss", "15"], f"old database upgraded, users kept ({out.stdout.strip()} {out.stderr[-200:]})")
 print("FAILED:" if fails else "ALL PASSED", fails)
 sys.exit(1 if fails else 0)
