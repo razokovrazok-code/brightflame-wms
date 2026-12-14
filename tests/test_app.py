@@ -86,6 +86,13 @@ def post(url, **d):
     return c.post(url, data=d, follow_redirects=True)
 
 before = stock(1, 2)
+op = c.get("/operations").text
+ok(op.count('class="tab ') == 7 and op.count('<label class="pcard') == 5 and "Рис басмати" in op and "Ноутбук" not in op,
+   "operations: category tabs, first category cards")
+op = c.get("/operations?type=out&cat=2").text
+ok(op.count('<label class="pcard') == 5 and "EL-10" in op and "FD-10" not in op and "Провести отгрузку" in op,
+   "operations: tab switches category and keeps type")
+ok(c.get("/operations?cat=999").status_code == 200, "operations: bad category falls back")
 r = post("/operations", type="in", product=1, dst=2, qty=7)
 ok("Приёмка проведена" in r.text and stock(1, 2) == before + 7, "inbound increases stock")
 r = post("/operations", type="out", product=1, src=2, qty=3)

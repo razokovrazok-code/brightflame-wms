@@ -516,24 +516,30 @@ def inventory():
 
 @app.route("/operations", methods=["GET", "POST"])
 def operation():
-    """Приёмка и отгрузка на одной странице: ?type=in или ?type=out."""
+    """Приёмка и отгрузка на одной странице: ?type=in|out, ?cat=<категория> — вкладка с товарами."""
     kind = request.values.get("type")
     kind = kind if kind in ("in", "out") else "in"
+    cats = query("SELECT id, name, icon FROM categories ORDER BY id")
+    cat = to_int(request.args.get("cat"))
+    cat = cat if any(c["id"] == cat for c in cats) else (cats[0]["id"] if cats else None)
     if request.method == "POST":
         f = request.form
         try:
             stock_op(kind, to_int(f.get("product")), to_int(f.get("qty")),
                      src=to_int(f.get("src")), dst=to_int(f.get("dst")))
             flash(OP_DONE[kind], "ok")
-            return redirect(url_for("operation", type=kind))
+            return redirect(url_for("operation", type=kind, cat=cat))
         except ValueError as e:
             flash(str(e), "error")
     stock = {f"{r['product_id']}:{r['location_id']}": r["qty"] for r in stock_rows()}
-    return render("operation", kind=kind, form=request.form, stock=stock,
-                  products=query("SELECT p.id, p.sku, p.name, c.name AS category FROM products p "
-                                 "JOIN categories c ON c.id = p.category_id ORDER BY c.id, p.name"),
-                  locations=query("SELECT id, code FROM locations ORDER BY code"),
-                  ops=operations(kind, limit=10))
+    products = query("""
+        SELECT p.id, p.sku, p.name, COALESCE(SUM(i.qty), 0) AS stock FROM products p
+        LEFT JOIN inventory i ON i.product_id = p.id
+        WHERE p.category_id = ? GROUP BY p.id ORDER BY p.name""", (cat,))
+    return render("operation", kind=kind, form=request.form, stock=stock, cats=cats, cat=cat,
+                  current=next((c for c in cats if c["id"] == cat), None), products=products,
+                  locations=query("SELECT id, code, note FROM locations ORDER BY code"),
+                  ops=operations(kind, limit=8))
 
 
 @app.route("/history")

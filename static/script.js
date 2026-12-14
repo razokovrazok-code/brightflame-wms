@@ -19,28 +19,45 @@ const form = document.querySelector('form[data-op]');
 if (form) {
   const text = (el) => (el && el.value ? el.options[el.selectedIndex].text : '');
   const src = form.elements.src;
+  const qty = form.elements.qty;
   const hint = document.getElementById('avail');
+  const picked = document.getElementById('picked');
+  const chosen = () => form.querySelector('input[name="product"]:checked');
+  const stock = JSON.parse(document.getElementById('stock-data').textContent);
 
-  // Сколько товара в наличии на выбранном месте (сервер всё равно проверяет)
-  if (src && hint) {
-    const stock = JSON.parse(document.getElementById('stock-data').textContent);
-    const update = () => {
-      const product = form.elements.product.value;
-      if (!product || !src.value) return;
-      const n = stock[product + ':' + src.value] || 0;
+  const update = () => {
+    const p = chosen();
+    if (p && picked) {
+      picked.classList.add('on');
+      picked.querySelector('b').textContent = p.dataset.name;
+      picked.querySelector('small').textContent = 'Товар · ' + p.dataset.sku;
+    }
+    // Сколько товара в наличии на выбранном месте (сервер всё равно проверяет)
+    if (src && hint && p && src.value) {
+      const n = stock[p.value + ':' + src.value] || 0;
       hint.textContent = 'В наличии на этом месте: ' + n + ' шт.';
       hint.classList.toggle('bad', n === 0);
-      form.elements.qty.max = n;
-    };
-    form.addEventListener('change', update);
-    update();
-  }
+      qty.max = n;
+    }
+  };
+  form.addEventListener('change', update);
+  update();
+
+  // Кнопки − / + и быстрые количества
+  form.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-step]');
+    const fixed = e.target.closest('[data-qty]');
+    if (!step && !fixed) return;
+    const n = fixed ? Number(fixed.dataset.qty) : (Number(qty.value) || 0) + Number(step.dataset.step);
+    qty.value = Math.max(1, Math.min(n, Number(qty.max) || n));
+  });
 
   // Подтверждение операции
   form.addEventListener('submit', (e) => {
+    const p = chosen();
     const route = [text(src), text(form.elements.dst)].filter(Boolean).join(' → ');
-    const msg = form.dataset.op + ': ' + form.elements.qty.value + ' шт.\n' +
-      text(form.elements.product) + '\n' + route + '\n\nПодтвердить операцию?';
+    const msg = form.dataset.op + ': ' + qty.value + ' шт.\n' +
+      (p ? p.dataset.name + ' · ' + p.dataset.sku : '') + '\n' + route + '\n\nПодтвердить операцию?';
     if (!confirm(msg)) e.preventDefault();
   });
 }

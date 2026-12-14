@@ -296,34 +296,72 @@
   </div>
 
 {% elif page == 'operation' %}
-  <div class="seg">
-    <a class="{{ 'on' if kind == 'in' }}" href="{{ url_for('operation', type='in') }}"><svg class="i"><use href="#i-in"/></svg>Приёмка</a>
-    <a class="{{ 'on' if kind == 'out' }}" href="{{ url_for('operation', type='out') }}"><svg class="i"><use href="#i-out"/></svg>Отгрузка</a>
-  </div>
-  <div class="split op">
-    <form class="card form" method="post" data-op="{{ OP_TYPES[kind] }}">
-      <h2>{{ 'Приёмка товара на склад' if kind == 'in' else 'Отгрузка товара со склада' }}</h2>
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="hidden" name="type" value="{{ kind }}">
-      <label>Товар
-        <select name="product" required>
-          <option value="">— выберите товар —</option>
-          {% for group in products|groupby('category') %}
-          <optgroup label="{{ group.grouper }}">
-            {% for p in group.list %}<option value="{{ p.id }}" {{ 'selected' if form.product == p.id|string }}>{{ p.name }} · {{ p.sku }}</option>{% endfor %}
-          </optgroup>
-          {% endfor %}
-        </select>
-      </label>
-      {% if kind == 'in' %}{{ locselect('dst', 'Куда положить') }}{% else %}{{ locselect('src', 'Откуда взять') }}{% endif %}
-      <label>Количество, шт.<input type="number" name="qty" min="1" max="1000000" step="1" required value="{{ form.qty }}"></label>
-      {% if kind == 'out' %}<p class="hint" id="avail">Выберите товар и место — покажем, сколько в наличии</p>{% endif %}
-      <button class="btn">Подтвердить</button>
-    </form>
-    <div>
-      <div class="card-head"><h2>Последние {{ 'приёмки' if kind == 'in' else 'отгрузки' }}</h2></div>
-      {{ optable(ops) }}
+  {% set verb = 'приёмку' if kind == 'in' else 'отгрузку' %}
+  <div class="op-top">
+    <div class="seg">
+      <a class="{{ 'on' if kind == 'in' }}" href="{{ url_for('operation', type='in', cat=cat) }}"><svg class="i"><use href="#i-in"/></svg>Приёмка</a>
+      <a class="{{ 'on' if kind == 'out' }}" href="{{ url_for('operation', type='out', cat=cat) }}"><svg class="i"><use href="#i-out"/></svg>Отгрузка</a>
     </div>
+    <p class="muted">{{ 'Выберите товар, место и количество — товар поступит на склад.' if kind == 'in' else 'Выберите товар, место и количество — товар уйдёт со склада.' }}</p>
+  </div>
+
+  <nav class="tabs" aria-label="Категории товаров">
+    {% for c in cats %}
+    <a class="tab {{ 'on' if c.id == cat }}" href="{{ url_for('operation', type=kind, cat=c.id) }}"><svg class="i"><use href="#i-{{ c.icon }}"/></svg>{{ c.name }}</a>
+    {% endfor %}
+  </nav>
+
+  <form class="op-grid" method="post" action="{{ url_for('operation', type=kind, cat=cat) }}" data-op="{{ OP_TYPES[kind] }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="type" value="{{ kind }}">
+    <div class="pgrid" role="radiogroup" aria-label="Товар">
+      {% for p in products %}
+      {% set empty = kind == 'out' and p.stock == 0 %}
+      <label class="pcard {{ 'empty' if empty }}">
+        <input type="radio" name="product" value="{{ p.id }}" required {{ 'checked' if form.product == p.id|string }} {{ 'disabled' if empty }} data-name="{{ p.name }}" data-sku="{{ p.sku }}">
+        <span class="pcard-in">
+          <span class="pcard-ico"><svg class="i"><use href="#i-{{ current.icon }}"/></svg></span>
+          <span class="pcard-sku">{{ p.sku }}</span>
+          <b>{{ p.name }}</b>
+          <span class="pcard-stock"><span class="dot {{ 'low' if p.stock < 30 }}"></span>{{ p.stock }} шт. в наличии</span>
+          <span class="pcard-check"><svg class="i"><use href="#i-check"/></svg></span>
+        </span>
+      </label>
+      {% else %}
+      <p class="empty">В этой категории нет товаров</p>
+      {% endfor %}
+    </div>
+
+    <div class="card form op-side {{ kind }}">
+      <div class="op-badge"><svg class="i"><use href="#i-{{ kind }}"/></svg></div>
+      <h2>{{ 'Приёмка товара на склад' if kind == 'in' else 'Отгрузка товара со склада' }}</h2>
+      <div class="picked" id="picked"><small>Товар</small><b>Выберите товар слева</b></div>
+      {% if kind == 'in' %}{{ locselect('dst', 'Куда положить') }}{% else %}{{ locselect('src', 'Откуда взять') }}{% endif %}
+      <label>Количество, шт.
+        <span class="stepper">
+          <button type="button" class="btn ghost" data-step="-1" aria-label="Меньше">−</button>
+          <input type="number" name="qty" min="1" max="1000000" step="1" required value="{{ form.qty or 1 }}">
+          <button type="button" class="btn ghost" data-step="1" aria-label="Больше">+</button>
+        </span>
+      </label>
+      <div class="quick">{% for n in [5, 10, 25, 50, 100] %}<button type="button" data-qty="{{ n }}">{{ n }}</button>{% endfor %}</div>
+      {% if kind == 'out' %}<p class="hint" id="avail">Выберите товар и место — покажем, сколько в наличии</p>{% endif %}
+      <button class="btn go">Провести {{ verb }}</button>
+    </div>
+  </form>
+
+  <div class="card-head feed-head"><h2>Последние {{ 'приёмки' if kind == 'in' else 'отгрузки' }}</h2><a href="{{ url_for('history', type=kind) }}">Вся история</a></div>
+  <div class="card feed">
+    {% for o in ops %}
+    <div class="feed-row">
+      <span class="feed-ico {{ o.type }}"><svg class="i"><use href="#i-{{ o.type }}"/></svg></span>
+      <span class="feed-main"><b>{{ o.product }}</b><small>{{ o.sku }} · {{ o.category }} · {{ o.src or o.dst }}{% if o.username %} · {{ o.username }}{% endif %}</small></span>
+      <span class="feed-qty {{ o.type }}">{{ '+' if o.type == 'in' else '−' }}{{ o.qty }} шт.</span>
+      <time class="muted">{{ o.created_at[8:10] }}.{{ o.created_at[5:7] }} {{ o.created_at[11:16] }}</time>
+    </div>
+    {% else %}
+    <p class="empty">Операций пока нет</p>
+    {% endfor %}
   </div>
   <script type="application/json" id="stock-data">{{ stock|tojson }}</script>
 {% endif %}
