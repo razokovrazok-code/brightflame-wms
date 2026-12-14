@@ -53,38 +53,79 @@
 </label>
 {% endmacro %}
 
+{% macro hbars(items) %}
+<div class="hbars">
+  {% for b in items %}
+  <div class="hbar"><span class="hbar-name" title="{{ b.name }}">{{ b.name }}</span><span class="hbar-track"><svg viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="in" width="{{ b.w }}" height="10" rx="1.5"/></svg></span><b class="num">{{ b.qty }}</b></div>
+  {% else %}
+  <p class="empty">Нет данных</p>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro ring(d, unit) %}
+<div class="ring">
+  <svg viewBox="0 0 160 160" role="img" aria-label="Кольцевая диаграмма">
+    <circle class="ring-bg" cx="80" cy="80" r="60"/>
+    {% for s in d.parts if s.qty %}
+    <circle class="seg {{ s.cls }}" cx="80" cy="80" r="60" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 80 80)"><title>{{ s.name }}: {{ s.qty }} {{ unit }} ({{ s.pct }}%)</title></circle>
+    {% endfor %}
+    <text class="ring-total" x="80" y="80">{{ d.total }}</text>
+    <text class="ring-unit" x="80" y="100">{{ unit }}</text>
+  </svg>
+  <ul class="ring-legend">
+    {% for s in d.parts %}<li><i class="sw {{ s.cls }}"></i><span>{{ s.name }}</span><b class="num">{{ s.pct }}%</b></li>{% endfor %}
+  </ul>
+</div>
+{% endmacro %}
+
 {% block content %}
 {% if page == 'dashboard' %}
-  <div class="actions">
-    <a class="btn" href="{{ url_for('operation', type='in') }}"><svg class="i"><use href="#i-in"/></svg>Приёмка</a>
-    <a class="btn ghost" href="{{ url_for('operation', type='out') }}"><svg class="i"><use href="#i-out"/></svg>Отгрузка</a>
-    <a class="btn ghost" href="{{ url_for('catalog') }}"><svg class="i"><use href="#i-box"/></svg>Каталог</a>
-  </div>
-  <div class="kpis">
-    {% for label, value, icon in [('Наименований товаров', stats.products, 'box'), ('Всего в наличии, шт.', stats.stock, 'layers'), ('Приёмок за сегодня', stats.inbound, 'in'), ('Отгрузок за сегодня', stats.outbound, 'out')] %}
-    <div class="card kpi"><span class="kpi-icon"><svg class="i"><use href="#i-{{ icon }}"/></svg></span><div><small>{{ label }}</small><b>{{ '{:,}'.format(value).replace(',', ' ') }}</b></div></div>
-    {% endfor %}
-  </div>
-  <div class="card">
-    <div class="card-head">
-      <h2>Приёмка и отгрузка за 7 дней, шт.</h2>
-      <div class="legend"><i class="in"></i>Приёмка<i class="out"></i>Отгрузка</div>
-    </div>
-    <svg class="chart" viewBox="0 0 700 230" role="img" aria-label="Диаграмма приёмок и отгрузок за 7 дней">
-      {% for c in chart %}
-        {% set x = loop.index0 * 100 %}
-        {% for key, cls, dx in [('inbound', 'in', 26), ('outbound', 'out', 52)] %}
-          {% set h = (c[key] / peak * 170)|round|int %}
-          <rect class="{{ cls }}" x="{{ x + dx }}" y="{{ 195 - h }}" width="22" height="{{ h }}" rx="3"><title>{{ OP_TYPES[cls] }} {{ c.label }}: {{ c[key] }} шт.</title></rect>
-          {% if c[key] %}<text class="val" x="{{ x + dx + 11 }}" y="{{ 189 - h }}">{{ c[key] }}</text>{% endif %}
+  <div class="charts">
+    <div class="card wide">
+      <div class="card-head">
+        <h2>Приёмка и отгрузка за {{ days }} дней, шт.</h2>
+        <div class="legend"><i class="in"></i>Приёмка<i class="out"></i>Отгрузка</div>
+      </div>
+      <svg class="chart" viewBox="0 0 {{ days * 70 }} 240" role="img" aria-label="Приёмка и отгрузка по дням">
+        {% for c in chart %}
+          {% set x = loop.index0 * 70 %}
+          {% for key, cls, dx in [('inbound', 'in', 14), ('outbound', 'out', 36)] %}
+            {% set h = (c[key] / peak * 175)|round|int %}
+            <rect class="{{ cls }}" x="{{ x + dx }}" y="{{ 200 - h }}" width="20" height="{{ h }}" rx="3"><title>{{ OP_TYPES[cls] }} {{ c.label }}: {{ c[key] }} шт.</title></rect>
+            {% if c[key] %}<text class="val" x="{{ x + dx + 10 }}" y="{{ 194 - h }}">{{ c[key] }}</text>{% endif %}
+          {% endfor %}
+          <text x="{{ x + 35 }}" y="224">{{ c.label }}</text>
         {% endfor %}
-        <text x="{{ x + 50 }}" y="218">{{ c.label }}</text>
-      {% endfor %}
-      <line x1="0" y1="195.5" x2="700" y2="195.5"/>
-    </svg>
+        <line x1="0" y1="200.5" x2="{{ days * 70 }}" y2="200.5"/>
+      </svg>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>В наличии по категориям, шт.</h2></div>
+      {{ hbars(by_category) }}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Отгрузки по категориям за {{ days }} дней</h2></div>
+      {{ ring(shipped, 'шт.') }}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Топ-5 товаров по отгрузкам, шт.</h2></div>
+      {{ hbars(top) }}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Заполненность мест хранения, шт.</h2></div>
+      {{ hbars(places) }}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Сотрудники по отделам</h2></div>
+      {{ ring(staff, 'чел.') }}
+    </div>
   </div>
-  <div class="card-head section"><h2>Последние операции</h2><a href="{{ url_for('history') }}">Вся история перемещений →</a></div>
-  {{ optable(ops) }}
 
 {% elif page == 'catalog' %}
   <div class="cats">

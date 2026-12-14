@@ -112,6 +112,31 @@ input:focus, select:focus { outline: 2px solid rgba(34, 197, 94, .45); border-co
 .legend { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .legend i { width: 10px; height: 10px; border-radius: 2px; margin-left: 8px; }
 
+/* Дашборд: только диаграммы */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; }
+.charts .wide { grid-column: 1 / -1; }
+.hbars { display: flex; flex-direction: column; gap: 8px; }
+.hbar { display: grid; grid-template-columns: 170px minmax(0, 1fr) 48px; align-items: center; gap: 8px; }
+.hbar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.hbar-track { display: block; height: 14px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+.hbar-track svg { display: block; width: 100%; height: 100%; }
+.hbar-track .in { fill: var(--accent); }
+.hbar b { text-align: right; }
+.ring { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.ring svg { width: 160px; height: 160px; flex: none; }
+.ring circle { fill: none; stroke-width: 22; }
+.ring .ring-bg { stroke: var(--soft); }
+.ring-total { fill: var(--ink); font-size: 26px; font-weight: 700; text-anchor: middle; }
+.ring-unit { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+.ring-legend { list-style: none; padding: 0; flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 4px; }
+.ring-legend li { display: flex; align-items: center; gap: 8px; }
+.ring-legend span { flex: 1; color: var(--muted); }
+.sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.c1 { stroke: #22C55E; background: #22C55E; } .c2 { stroke: #334155; background: #334155; }
+.c3 { stroke: #86EFAC; background: #86EFAC; } .c4 { stroke: #64748B; background: #64748B; }
+.c5 { stroke: #15803D; background: #15803D; } .c6 { stroke: #CBD5E1; background: #CBD5E1; }
+.c7 { stroke: #0F766E; background: #0F766E; }
+
 /* Вход */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .login .form { width: min(360px, 100%); padding: 24px; }

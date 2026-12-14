@@ -1,4 +1,5 @@
 """BrightFlame WMS Lite — лёгкая система управления складом (Flask + SQLite)."""
+import math
 import os
 import random
 import re
@@ -378,27 +379,57 @@ def logout():
 
 # ---------- Страницы ----------
 
+def bars(rows):
+    """Строки (name, qty) -> данные для горизонтальной диаграммы: ширина полосы в % от максимума."""
+    peak = max([1] + [r["qty"] for r in rows])
+    return [{"name": r["name"], "qty": r["qty"], "w": round(r["qty"] / peak * 100, 1)} for r in rows]
+
+
+def donut(rows):
+    """Строки (name, qty) -> сегменты кольцевой диаграммы (длина дуги и сдвиг для stroke-dasharray)."""
+    total = sum(r["qty"] for r in rows) or 1
+    length, offset, parts = 2 * math.pi * 60, 0.0, []
+    for n, r in enumerate(rows, start=1):
+        arc = r["qty"] / total * length
+        parts.append({"name": r["name"], "qty": r["qty"], "pct": round(r["qty"] / total * 100),
+                      "dash": f"{arc:.2f} {length - arc:.2f}", "offset": f"{-offset:.2f}", "cls": f"c{n}"})
+        offset += arc
+    return {"parts": parts, "total": sum(r["qty"] for r in rows)}
+
+
 @app.route("/")
 def dashboard():
-    today = date.today().isoformat()
-    stats = query("""
-        SELECT (SELECT COUNT(*) FROM products) AS products,
-               (SELECT COALESCE(SUM(qty), 0) FROM inventory) AS stock,
-               (SELECT COUNT(*) FROM operations WHERE type = 'in' AND date(created_at) = ?) AS inbound,
-               (SELECT COUNT(*) FROM operations WHERE type = 'out' AND date(created_at) = ?) AS outbound
-        """, (today, today), one=True)
-    start = date.today() - timedelta(days=6)
+    days = 10
+    start = (date.today() - timedelta(days=days - 1)).isoformat()
     rows = query("SELECT date(created_at) AS d, type, SUM(qty) AS s FROM operations "
-                 "WHERE date(created_at) >= ? AND type IN ('in', 'out') GROUP BY d, type",
-                 (start.isoformat(),))
+                 "WHERE date(created_at) >= ? AND type IN ('in', 'out') GROUP BY d, type", (start,))
     sums = {(r["d"], r["type"]): r["s"] for r in rows}
     chart = []
-    for i in range(7):
-        d = start + timedelta(days=i)
+    for i in range(days):
+        d = date.today() - timedelta(days=days - 1 - i)
         chart.append({"label": d.strftime("%d.%m"), "inbound": sums.get((d.isoformat(), "in"), 0),
                       "outbound": sums.get((d.isoformat(), "out"), 0)})
     peak = max([1] + [c["inbound"] for c in chart] + [c["outbound"] for c in chart])
-    return render("dashboard", stats=stats, chart=chart, peak=peak, ops=operations(limit=8))
+    by_category = query("""
+        SELECT c.name, COALESCE(SUM(i.qty), 0) AS qty FROM categories c
+        LEFT JOIN products p ON p.category_id = c.id LEFT JOIN inventory i ON i.product_id = p.id
+        GROUP BY c.id ORDER BY qty DESC""")
+    shipped = query("""
+        SELECT c.name, COALESCE(SUM(o.qty), 0) AS qty FROM categories c
+        LEFT JOIN products p ON p.category_id = c.id
+        LEFT JOIN operations o ON o.product_id = p.id AND o.type = 'out' AND date(o.created_at) >= ?
+        GROUP BY c.id ORDER BY c.id""", (start,))
+    top = query("""
+        SELECT p.name, SUM(o.qty) AS qty FROM operations o JOIN products p ON p.id = o.product_id
+        WHERE o.type = 'out' AND date(o.created_at) >= ? GROUP BY p.id ORDER BY qty DESC LIMIT 5""", (start,))
+    places = query("""
+        SELECT l.code AS name, COALESCE(SUM(i.qty), 0) AS qty FROM locations l
+        LEFT JOIN inventory i ON i.location_id = l.id GROUP BY l.id ORDER BY l.code""")
+    staff_rows = query("""
+        SELECT d.name, COUNT(e.id) AS qty FROM departments d
+        LEFT JOIN employees e ON e.department_id = d.id GROUP BY d.id ORDER BY d.id""")
+    return render("dashboard", chart=chart, peak=peak, days=days, by_category=bars(by_category),
+                  shipped=donut(shipped), top=bars(top), places=bars(places), staff=donut(staff_rows))
 
 
 @app.route("/catalog", methods=["GET", "POST"])
