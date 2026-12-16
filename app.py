@@ -52,6 +52,9 @@ NAV = [
     ("history", "История перемещений", "clock"),
     ("staff", "Сотрудники", "users"),
 ]
+ROLES = {"admin": "Администратор", "user": "Кладовщик"}
+# Разделы и действия только для администратора; кладовщик их не видит
+ADMIN_ONLY = {"history", "staff", "product_delete"}
 SHIFTS = ("Дневная", "Ночная")
 THEMES = ("light", "dark")
 TITLES = {key: label for key, label, _ in NAV}
@@ -61,6 +64,7 @@ CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY,
     username      TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
+    role          TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'user')),
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE TABLE IF NOT EXISTS categories (
@@ -189,6 +193,10 @@ def init_db():
         # Пользователи сохраняются.
         db.executescript("DROP TABLE operations; DROP TABLE inventory; DROP TABLE products; DROP TABLE locations;")
     db.executescript(SCHEMA)
+    if "role" not in [r["name"] for r in db.execute("PRAGMA table_info(users)")]:
+        # Версия без ролей: все существующие пользователи становятся администраторами
+        db.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+        db.commit()
     if not query("SELECT 1 FROM products LIMIT 1", one=True):
         seed_demo()
     if not query("SELECT 1 FROM departments LIMIT 1", one=True):
@@ -295,8 +303,14 @@ def guard():
         token = session.get("csrf", "")
         if not token or not secrets.compare_digest(token, request.form.get("csrf", "")):
             abort(400, tr("Неверный CSRF-токен. Обновите страницу и повторите."))
-    if request.endpoint not in ("login", "static", "set_pref") and "user_id" not in session:
+    if request.endpoint in ("login", "static", "set_pref"):
+        return None
+    g.user = query("SELECT id, username, role FROM users WHERE id = ?", (session.get("user_id"),), one=True)
+    if not g.user:
+        session.clear()
         return redirect(url_for("login"))
+    if request.endpoint in ADMIN_ONLY and g.user["role"] != "admin":
+        abort(403)
 
 
 @app.after_request
@@ -316,7 +330,10 @@ def inject():
         session["csrf"] = secrets.token_hex(16)
 
     theme = request.cookies.get("theme")
-    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES, "NAV": NAV,
+    me = g.get("user")
+    is_admin = bool(me) and me["role"] == "admin"
+    return {"csrf": session["csrf"], "user": session.get("username"), "OP_TYPES": OP_TYPES,
+            "NAV": [n for n in NAV if is_admin or n[0] not in ADMIN_ONLY], "is_admin": is_admin,
             "lang": lang(), "theme": theme if theme in THEMES else "light"}
 
 
@@ -472,9 +489,12 @@ def product_delete(pid):
 def catalog():
     cat = to_int(request.args.get("cat"))
     search = request.args.get("q", "").strip()
-    edit = query("SELECT * FROM products WHERE id = ?", (to_int(request.args.get("edit")),), one=True)
+    admin = g.user["role"] == "admin"
+    edit = query("SELECT * FROM products WHERE id = ?", (to_int(request.args.get("edit")),), one=True) if admin else None
     if request.method == "POST":
         pid = to_int(request.form.get("id"))
+        if pid and not admin:
+            abort(403)
         sku = request.form.get("sku", "").strip().upper()
         name = " ".join(request.form.get("name", "").split())
         category = to_int(request.form.get("category"))
@@ -632,18 +652,21 @@ def staff():
 
 @app.cli.command("create-user")
 @click.argument("username")
-def create_user(username):
-    """Создать пользователя: flask --app app create-user admin"""
+@click.option("--role", type=click.Choice(list(ROLES)), default=None,
+              help="admin или user; по умолчанию логин admin — администратор, остальные — кладовщики")
+def create_user(username, role):
+    """Создать пользователя: flask --app app create-user admin | create-user sklad"""
+    role = role or ("admin" if username.strip() == "admin" else "user")
     password = click.prompt("Пароль", hide_input=True, confirmation_prompt="Повторите пароль")
     if len(password) < 8:
         raise click.ClickException("Пароль должен быть не короче 8 символов")
     try:
         with get_db() as db:
-            db.execute("INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                       (username.strip(), generate_password_hash(password)))
+            db.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
+                       (username.strip(), generate_password_hash(password), role))
     except sqlite3.IntegrityError:
         raise click.ClickException(f"Пользователь {username} уже существует") from None
-    click.echo(f"Пользователь {username} создан")
+    click.echo(f"Пользователь {username} создан ({ROLES[role]})")
 
 
 with app.app_context():

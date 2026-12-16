@@ -201,6 +201,40 @@ ok("theme=dark" in r.headers.get("Set-Cookie", ""), "dark theme cookie")
 ok('data-theme="dark"' in c.get("/").text and "#i-sun" in c.get("/").text, "dark theme applied, sun toggle shown")
 c.get("/pref/theme/light")
 ok('data-theme="light"' in c.get("/").text, "back to light theme")
+# Роли по логину: admin — администратор, остальные логины — кладовщики
+ok("Пользователи" not in c.get("/").text and c.get("/users").status_code == 404, "no users page")
+cli = A.test_cli_runner()
+res = cli.invoke(args=["create-user", "kassir"], input="longpass1\nlongpass1\n")
+ok("Кладовщик" in res.output and q1("select role from users where username='kassir'") == "user",
+   f"create-user with another login makes a storekeeper ({res.output.strip()[-80:]})")
+ok(q1("select role from users where username='admin'") == "admin", "admin login is administrator")
+res = cli.invoke(args=["create-user", "boss2", "--role", "admin"], input="longpass1\nlongpass1\n")
+ok(q1("select role from users where username='boss2'") == "admin", "--role admin works")
+ok(q1("select password_hash from users where username='kassir'") != "longpass1", "password stored hashed")
+
+u = A.test_client()
+t = re.search(r'name="csrf" value="(\w+)"', u.get("/login").text).group(1)
+ok(u.post("/login", data={"csrf": t, "username": "kassir", "password": "longpass1"}).status_code == 302, "regular user logs in")
+home = u.get("/")
+t = re.search(r'name="csrf" value="(\w+)"', home.text).group(1)
+menu = home.text.split("</nav>")[0]
+ok(all(x in menu for x in ["Каталог", "Приёмка и отгрузка", "В наличии", "Места хранения"])
+   and not any(x in menu for x in ["История перемещений", ">Сотрудники"]), "storekeeper menu has no history/staff")
+ok("Сотрудники по отделам" not in home.text, "user dashboard has no staff chart")
+for url in ["/history", "/staff"]:
+    ok(u.get(url).status_code == 403, f"user blocked from {url}")
+cat_page = u.get("/catalog?cat=1&edit=1").text
+ok("Изменить" not in cat_page and 'class="modal-wrap"' not in cat_page and "Новый товар" in cat_page, "user: no edit links, edit ignored")
+ok("Вся история" not in u.get("/operations").text, "user: no history link on operations")
+r = u.post("/catalog?cat=1", data={"csrf": t, "sku": "USR-1", "name": "Товар пользователя", "category": 1}, follow_redirects=True)
+ok("Товар сохранён" in r.text and q1("select count(*) from products where sku='USR-1'") == 1, "user can add a product")
+ok(u.post("/catalog", data={"csrf": t, "id": 1, "sku": "FD-101", "name": "Взлом", "category": 1}).status_code == 403
+   and q1("select name from products where id=1") != "Взлом", "user cannot edit a product")
+ok(u.post("/catalog/1/delete", data={"csrf": t}).status_code == 403 and q1("select count(*) from products where id=1") == 1,
+   "user cannot delete a product")
+ok(u.post("/operations", data={"csrf": t, "type": "in", "product": 1, "dst": 2, "qty": 1}, follow_redirects=True).status_code == 200,
+   "user can receive goods")
+
 c.post("/logout", data={"csrf": tok})
 ok(c.get("/").status_code == 302, "logout works")
 ok(c.get("/pref/lang/uz?next=/login").status_code == 302 and "Ombor tizimiga kirish" in c.get("/login").text,
@@ -211,7 +245,7 @@ c.get("/pref/lang/ru")
 out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app, flask; "
                       f"ctx=app.app.app_context(); ctx.push(); print(app.query('select qty from inventory where product_id=1 and location_id=2', one=True)['qty'], app.query('select count(*) c from products', one=True)['c'])"],
                      capture_output=True, text=True, env=os.environ)
-ok(out.stdout.split() == [str(before + 4), "38"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
+ok(out.stdout.split() == [str(before + 5), "39"], f"data persists after restart ({out.stdout.strip()} {out.stderr[-200:]})")
 
 # Upgrade of an old database (no catalog): demo data recreated, users kept
 old = os.path.join(tempfile.mkdtemp(), "old.db")
@@ -229,8 +263,8 @@ con.commit(); con.close()
 env = dict(os.environ, WMS_DB=old)
 out = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, r'{ROOT}'); import app; "
                       f"ctx=app.app.app_context(); ctx.push(); q=lambda s: app.query(s, one=True)[0]; "
-                      f"print(q('select count(*) from categories'), q('select count(*) from products'), q('select username from users'), q('select count(*) from employees'))"],
+                      f"print(q('select count(*) from categories'), q('select count(*) from products'), q('select username || char(58) || role from users'), q('select count(*) from employees'))"],
                      capture_output=True, text=True, env=env)
-ok(out.stdout.split() == ["7", "35", "boss", "15"], f"old database upgraded, users kept ({out.stdout.strip()} {out.stderr[-200:]})")
+ok(out.stdout.split() == ["7", "35", "boss:admin", "15"], f"old database upgraded, users kept as admins ({out.stdout.strip()} {out.stderr[-200:]})")
 print("FAILED:" if fails else "ALL PASSED", fails)
 sys.exit(1 if fails else 0)

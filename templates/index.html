@@ -104,10 +104,12 @@
       {{ hbars(places) }}
     </div>
 
+    {% if is_admin %}
     <div class="card">
       <div class="card-head"><h2>{{ _('Сотрудники по отделам') }}</h2></div>
       {{ ring(staff, 'чел.') }}
     </div>
+    {% endif %}
 
     <div class="card wide flow">
       <div class="card-head">
@@ -164,7 +166,7 @@
     <thead><tr><th>SKU</th><th>{{ _('Название') }}</th>{% if not current %}<th>{{ _('Категория') }}</th>{% endif %}<th class="r">{{ _('В наличии, шт.') }}</th><th></th></tr></thead>
     <tbody>
     {% for r in rows %}
-      <tr class="{{ 'sel' if edit and edit.id == r.id }}"><td class="num">{{ r.sku }}</td><td>{{ _d(r.name) }}</td>{% if not current %}<td class="muted">{{ _d(r.category) }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r"><a href="{{ url_for('catalog', cat=current.id if current else None, q=q or None, edit=r.id) }}">{{ _('Изменить') }}</a></td></tr>
+      <tr class="{{ 'sel' if edit and edit.id == r.id }}"><td class="num">{{ r.sku }}</td><td>{{ _d(r.name) }}</td>{% if not current %}<td class="muted">{{ _d(r.category) }}</td>{% endif %}<td class="r num">{{ r.stock }}</td><td class="r">{% if is_admin %}<a href="{{ url_for('catalog', cat=current.id if current else None, q=q or None, edit=r.id) }}">{{ _('Изменить') }}</a>{% endif %}</td></tr>
     {% else %}
       <tr><td colspan="5" class="empty">{{ _('Товары не найдены') }}</td></tr>
     {% endfor %}
@@ -195,7 +197,7 @@
       <div class="actions">
         <button class="btn">{{ _('Сохранить') }}</button>
         <a class="btn ghost" href="{{ back }}">{{ _('Отмена') }}</a>
-        {% if edit and edit.id and edit.sku %}
+        {% if is_admin and edit and edit.id and edit.sku %}
         <button class="btn danger" formaction="{{ url_for('product_delete', pid=edit.id) }}" formnovalidate
                 data-confirm="{{ _('Удалить товар {sku}? Остатки и записи в истории по нему тоже удалятся.', sku=edit.sku) }}">{{ _('Удалить') }}</button>
         {% endif %}
@@ -354,7 +356,7 @@
     </div>
   </form>
 
-  <div class="card-head feed-head"><h2>{{ _('Последние приёмки') if kind == 'in' else _('Последние отгрузки') }}</h2><a href="{{ url_for('history', type=kind) }}">{{ _('Вся история') }}</a></div>
+  <div class="card-head feed-head"><h2>{{ _('Последние приёмки') if kind == 'in' else _('Последние отгрузки') }}</h2>{% if is_admin %}<a href="{{ url_for('history', type=kind) }}">{{ _('Вся история') }}</a>{% endif %}</div>
   <div class="card feed">
     {% for o in ops %}
     <div class="feed-row">
