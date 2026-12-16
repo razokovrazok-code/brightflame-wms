@@ -48,6 +48,10 @@ UZ = {
         "SKU: 2–32 belgi (lotin harflari, raqamlar, defis). Nomi: 2–120 belgi.",
     "Выберите категорию": "Toifani tanlang",
     "Товар сохранён": "Tovar saqlandi",
+    "Товар {sku} удалён": "{sku} tovari oʻchirildi",
+    "Удалить": "Oʻchirish",
+    "Удалить товар {sku}? Остатки и записи в истории по нему тоже удалятся.":
+        "{sku} tovarini oʻchirasizmi? Uning qoldiqlari va tarixdagi yozuvlari ham oʻchiriladi.",
     "Товар с SKU {sku} уже существует": "{sku} SKU kodli tovar allaqachon mavjud",
     "Код места должен быть в формате A-01-01": "Joy kodi A-01-01 formatida boʻlishi kerak",
     "Место {code} создано": "{code} joyi yaratildi",

@@ -6,6 +6,12 @@ document.addEventListener('click', (e) => {
   else if (side && !e.target.closest('#side')) side.classList.remove('open');
 });
 
+// Кнопки с подтверждением (например, «Удалить»)
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-confirm]');
+  if (btn && !confirm(btn.dataset.confirm)) e.preventDefault();
+});
+
 // Окно по центру: закрытие по Esc
 const modal = document.querySelector('.modal-wrap');
 if (modal) {

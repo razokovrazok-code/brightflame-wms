@@ -195,6 +195,10 @@
       <div class="actions">
         <button class="btn">{{ _('Сохранить') }}</button>
         <a class="btn ghost" href="{{ back }}">{{ _('Отмена') }}</a>
+        {% if edit and edit.id and edit.sku %}
+        <button class="btn danger" formaction="{{ url_for('product_delete', pid=edit.id) }}" formnovalidate
+                data-confirm="{{ _('Удалить товар {sku}? Остатки и записи в истории по нему тоже удалятся.', sku=edit.sku) }}">{{ _('Удалить') }}</button>
+        {% endif %}
       </div>
     </form>
   </div>

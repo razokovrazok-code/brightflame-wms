@@ -152,6 +152,24 @@ ok("Выберите отдел" in post("/staff", full_name="Иван Иван�
 ok("<script>" not in post("/staff", full_name="<script>x</script>", position="Кладовщик", shift="Дневная", department=1).text, "staff html escaped")
 r = c.get("/")
 ok(r.headers.get("Content-Security-Policy", "").startswith("default-src"), "CSP header")
+# Удаление товара вместе с остатками и историей
+def q1(sql):
+    with A.app_context():
+        return wms.get_db().execute(sql).fetchone()[0]
+r = post("/catalog", sku="DEL-1", name="Удаляемый товар", category=2)
+did = q1("select id from products where sku = 'DEL-1'")
+post("/operations", type="in", product=did, dst=3, qty=5)
+m = c.get(f"/catalog?cat=2&edit={did}").text
+ok("Удалить товар DEL-1?" in m and f"/catalog/{did}/delete" in m, "edit modal has delete button")
+ok("/delete" not in c.get("/catalog?cat=2&new=1").text, "no delete button for a new product")
+r = post(f"/catalog/{did}/delete")
+ok("Товар DEL-1 удалён" in r.text and "Удаляемый товар" not in r.text, "product deleted")
+ok(q1(f"select count(*) from inventory where product_id = {did}") == 0
+   and q1(f"select count(*) from operations where product_id = {did}") == 0, "its stock and history deleted")
+ok(post("/catalog/99999/delete").status_code == 404, "delete unknown product -> 404")
+ok(c.post(f"/catalog/1/delete").status_code == 400 and q1("select count(*) from products where id = 1") == 1,
+   "delete without CSRF rejected")
+
 # Язык и тема
 ok('lang="ru" data-theme="light"' in c.get("/").text, "default: russian, light theme")
 r = c.get("/pref/lang/uz?next=/catalog?cat=1")

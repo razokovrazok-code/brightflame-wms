@@ -454,6 +454,20 @@ def dashboard():
                   shipped=donut(shipped), top=bars(top), places=bars(places), staff=donut(staff_rows))
 
 
+@app.route("/catalog/<int:pid>/delete", methods=["POST"])
+def product_delete(pid):
+    """Удаление товара вместе с его остатками и записями в истории."""
+    product = query("SELECT * FROM products WHERE id = ?", (pid,), one=True)
+    if not product:
+        abort(404)
+    with get_db() as db:
+        db.execute("DELETE FROM inventory WHERE product_id = ?", (pid,))
+        db.execute("DELETE FROM operations WHERE product_id = ?", (pid,))
+        db.execute("DELETE FROM products WHERE id = ?", (pid,))
+    flash(tr("Товар {sku} удалён", sku=product["sku"]), "ok")
+    return redirect(url_for("catalog", cat=product["category_id"]))
+
+
 @app.route("/catalog", methods=["GET", "POST"])
 def catalog():
     cat = to_int(request.args.get("cat"))

@@ -126,6 +126,8 @@ input:focus, select:focus { outline: 2px solid rgba(34, 197, 94, .45); border-co
 .btn.ghost:hover { color: var(--ink); }
 .btn.ghost:hover { background: var(--soft); filter: none; }
 .btn.sm { min-height: 32px; padding: 4px 8px; }
+.btn.danger { margin-left: auto; color: #DC2626; background: transparent; border-color: rgba(220, 38, 38, .4); }
+.btn.danger:hover { color: #fff; background: #DC2626; filter: none; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .bar input { flex: 1 1 240px; width: auto; }
 .bar select { width: auto; }
